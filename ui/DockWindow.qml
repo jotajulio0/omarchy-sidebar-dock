@@ -524,6 +524,7 @@ PanelWindow {
         dockWindow: window
         vertical: window.vertical
         iconSize: window.iconSize
+        baseSlot: window.baseSlot
         visibilityMode: window.mediaCfg.visibility
         maxWidth: window.mediaCfg.maxWidth
         showAlbumArt: window.mediaCfg.showAlbumArt

@@ -12,6 +12,7 @@ Rectangle {
   property var dockWindow: null
   property bool vertical: false
   property int iconSize: 38
+  property int baseSlot: 42
   property string visibilityMode: "auto"
   property int maxWidth: 220
   property bool showAlbumArt: true
@@ -35,15 +36,20 @@ Rectangle {
     return ""
   }
 
-  readonly property int artSize: Math.max(28, Math.min(44, iconSize))
-  readonly property int padH: 8
-  readonly property int padV: 5
+  // Match AppSlot's focused title pill height (baseSlot - 2) and radius pixel-for-pixel.
+  readonly property int pillHeight: Math.max(32, baseSlot - 2)
+  readonly property int artSize: vertical
+    ? Math.max(28, Math.min(44, iconSize))
+    : Math.max(22, pillHeight - 8)
+  readonly property int padH: 6
   readonly property int textMaxW: Math.max(96, maxWidth - (showAlbumArt ? artSize + 8 : 0) - padH * 2)
 
   visible: activeVisible
   implicitWidth: activeVisible ? (vertical ? artSize + 10 : Math.min(maxWidth, contentRow.implicitWidth + padH * 2)) : 0
-  implicitHeight: activeVisible ? (vertical ? artSize + 10 : Math.max(artSize + padV * 2, iconSize + 6)) : 0
-  radius: cornerRadius > 0 ? Math.max(4, Math.min(cornerRadius - 2, Math.round(implicitHeight * 0.24))) : 0
+  implicitHeight: activeVisible ? (vertical ? artSize + 10 : pillHeight) : 0
+  radius: cornerRadius > 0
+    ? Math.min(Math.round(implicitHeight * 0.34), Math.max(4, cornerRadius - 2))
+    : 0
   color: Util.alpha(Commons.Color.foreground, 0.08)
   border.width: 1
   border.color: Util.alpha(Commons.Color.foreground, 0.11)
@@ -118,7 +124,7 @@ Rectangle {
     Column {
       anchors.verticalCenter: parent.verticalCenter
       width: root.textMaxW
-      spacing: 2
+      spacing: 1
 
       Item {
         id: titleClip
@@ -270,8 +276,8 @@ Rectangle {
     property bool emphasized: false
     signal triggered()
 
-    width: 24
-    height: 18
+    width: 22
+    height: 16
     radius: root.radius > 0 ? Math.min(6, root.radius) : 0
     opacity: enabledAction ? 1.0 : 0.35
     color: tMouse.pressed
