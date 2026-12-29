@@ -86,12 +86,18 @@ function standInKey(key, categories, pinned) {
 
 function summarizeWindows(windows) {
   var focused = false
+  var focusedIndex = -1
+  var focusedAddress = ""
   var minimized = false
   var focusedTitle = ""
   for (var i = 0; i < windows.length; i++) {
     var w = windows[i]
     if (w && w.focused) {
       focused = true
+      if (focusedIndex < 0) {
+        focusedIndex = i
+        focusedAddress = String(w.address || "")
+      }
       if (!focusedTitle && w.title) focusedTitle = sanitizePlainText(w.title, 120)
     }
     if (w && w.minimized) minimized = true
@@ -100,6 +106,8 @@ function summarizeWindows(windows) {
     running: windows.length > 0,
     windowCount: windows.length,
     focused: focused,
+    focusedIndex: focusedIndex,
+    focusedAddress: focusedAddress,
     focusedTitle: focusedTitle,
     minimized: minimized
   }
@@ -108,6 +116,60 @@ function summarizeWindows(windows) {
 function multiWindowDotCount(windowCount) {
   var n = Math.floor(Number(windowCount) || 0)
   return Math.max(0, Math.min(3, n))
+}
+
+function activeDotIndex(focusedIndex, windowCount) {
+  if (focusedIndex < 0 || windowCount <= 0) return -1
+  var dots = multiWindowDotCount(windowCount)
+  if (dots <= 0) return -1
+  return focusedIndex % dots
+}
+
+function sortWindowsStably(windows) {
+  var indexed = []
+  for (var i = 0; i < windows.length; i++) {
+    indexed.push({ win: windows[i], idx: i })
+  }
+  indexed.sort(function(a, b) {
+    var addrA = String((a.win && a.win.address) || "")
+    var addrB = String((b.win && b.win.address) || "")
+    if (addrA && addrB && addrA !== addrB) return addrA.localeCompare(addrB)
+    return a.idx - b.idx
+  })
+  var out = []
+  for (var j = 0; j < indexed.length; j++) out.push(indexed[j].win)
+  return out
+}
+
+// Suppresses the focused window title pill when the same app is actively playing
+// media inside the visible Now Playing card (avoids duplicating track info).
+function isActiveMediaApp(item, appName, mediaState, nowPlayingVisible) {
+  if (!nowPlayingVisible || !item || !mediaState || !mediaState.isPlaying || !mediaState.hasMedia) {
+    return false
+  }
+  var keyLow = normalizeId(item.key).toLowerCase()
+  var nameLow = String(appName || "").trim().toLowerCase()
+  var entryLow = normalizeId(mediaState.desktopEntry || "").toLowerCase()
+  if (entryLow && entryLow === keyLow) return true
+
+  var identLow = String(mediaState.identity || "").trim().toLowerCase()
+  if (identLow && keyLow) {
+    if (identLow === keyLow || keyLow.indexOf(identLow) >= 0 || identLow.indexOf(keyLow) >= 0) {
+      return true
+    }
+  }
+  if (identLow && nameLow) {
+    if (identLow === nameLow || nameLow.indexOf(identLow) >= 0 || identLow.indexOf(nameLow) >= 0) {
+      return true
+    }
+  }
+
+  var trackTitleLow = String(mediaState.title || "").trim().toLowerCase()
+  var winTitleLow = String(item.focusedTitle || "").trim().toLowerCase()
+  if (trackTitleLow.length >= 4 && winTitleLow && winTitleLow.indexOf(trackTitleLow) >= 0) {
+    return true
+  }
+  return false
 }
 
 function buildSplitItems(pinnedIds, windows, showUnpinned) {
@@ -125,6 +187,8 @@ function buildSplitItems(pinnedIds, windows, showUnpinned) {
         running: false,
         windowCount: 0,
         focused: false,
+        focusedIndex: -1,
+        focusedAddress: "",
         focusedTitle: "",
         minimized: false
       }
@@ -150,19 +214,25 @@ function buildSplitItems(pinnedIds, windows, showUnpinned) {
   }
 
   for (var p = 0; p < pinned.length; p++) {
+    pinned[p].windows = sortWindowsStably(pinned[p].windows)
     var ps = summarizeWindows(pinned[p].windows)
     pinned[p].running = ps.running
     pinned[p].windowCount = ps.windowCount
     pinned[p].focused = ps.focused
+    pinned[p].focusedIndex = ps.focusedIndex
+    pinned[p].focusedAddress = ps.focusedAddress
     pinned[p].focusedTitle = ps.focusedTitle
     pinned[p].minimized = ps.minimized
   }
 
   for (var u = 0; u < unpinned.length; u++) {
+    unpinned[u].windows = sortWindowsStably(unpinned[u].windows)
     var us = summarizeWindows(unpinned[u].windows)
     unpinned[u].running = us.running
     unpinned[u].windowCount = us.windowCount
     unpinned[u].focused = us.focused
+    unpinned[u].focusedIndex = us.focusedIndex
+    unpinned[u].focusedAddress = us.focusedAddress
     unpinned[u].focusedTitle = us.focusedTitle
     unpinned[u].minimized = us.minimized
   }
@@ -273,6 +343,8 @@ if (typeof module !== "undefined") {
     standInKey: standInKey,
     buildSplitItems: buildSplitItems,
     multiWindowDotCount: multiWindowDotCount,
+    activeDotIndex: activeDotIndex,
+    isActiveMediaApp: isActiveMediaApp,
     hasSeparator: hasSeparator,
     reorderPins: reorderPins,
     pinAt: pinAt,

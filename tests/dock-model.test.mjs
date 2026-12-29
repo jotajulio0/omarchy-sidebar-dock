@@ -107,3 +107,48 @@ test("buildSplitItems captures sanitized focusedTitle and multiWindowDotCount ca
   assert.equal(DockModel.multiWindowDotCount(2), 2)
   assert.equal(DockModel.multiWindowDotCount(4), 3)
 })
+
+test("buildSplitItems sorts windows stably by address and computes activeDotIndex", () => {
+  const windows = [
+    { key: "ghostty", hasEntry: true, workspaceId: 1, address: "0xb", focused: true, title: "Second" },
+    { key: "ghostty", hasEntry: true, workspaceId: 1, address: "0xa", focused: false, title: "First" },
+    { key: "ghostty", hasEntry: true, workspaceId: 2, address: "0xc", focused: false, title: "Third" }
+  ]
+  const split = DockModel.buildSplitItems(["ghostty"], windows, true)
+  const item = split.pinned[0]
+  assert.deepEqual(item.windows.map((w) => w.address), ["0xa", "0xb", "0xc"])
+  assert.equal(item.focusedIndex, 1)
+  assert.equal(item.focusedAddress, "0xb")
+  assert.equal(DockModel.activeDotIndex(0, 3), 0)
+  assert.equal(DockModel.activeDotIndex(1, 3), 1)
+  assert.equal(DockModel.activeDotIndex(3, 4), 0)
+  assert.equal(DockModel.activeDotIndex(-1, 3), -1)
+})
+
+test("isActiveMediaApp suppresses title pill only when matching media is actively playing and visible", () => {
+  const spotifast = { key: "spotifast", focusedTitle: "System Of A Down - Lonely Day" }
+  const code = { key: "code", focusedTitle: "Dock.qml — VS Code" }
+  const playingMedia = {
+    isPlaying: true,
+    hasMedia: true,
+    desktopEntry: "spotifast",
+    identity: "Spotifast",
+    title: "Lonely Day"
+  }
+
+  assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", playingMedia, true), true)
+  assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", playingMedia, false), false)
+  assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", { ...playingMedia, isPlaying: false }, true), false)
+  assert.equal(DockModel.isActiveMediaApp(code, "VS Code", playingMedia, true), false)
+
+  // Web player fallback matching track title inside window title.
+  const browser = { key: "brave-origin", focusedTitle: "Lonely Day - YouTube" }
+  const webMedia = {
+    isPlaying: true,
+    hasMedia: true,
+    desktopEntry: "",
+    identity: "Chromium",
+    title: "Lonely Day"
+  }
+  assert.equal(DockModel.isActiveMediaApp(browser, "Brave Origin", webMedia, true), true)
+})
