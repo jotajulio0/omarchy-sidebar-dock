@@ -4,6 +4,17 @@
   "search.empty": "No matching applications",
   "search.pin": "Pin to Dock",
   "search.unpin": "Unpin from Dock",
+  "search.sectionAll": "Applications",
+  "search.resultsCount": {
+    "one": "%1 application",
+    "other": "%1 applications"
+  },
+  "search.typeRunning": "Running",
+  "search.typePinned": "Pinned",
+  "search.typeApp": "Application",
+  "search.hintOpen": "Open",
+  "search.hintPin": "Pin",
+  "search.hintClose": "Close",
 
   "app.newWindow": "New Window",
   "app.pin": "Pin to Dock",
