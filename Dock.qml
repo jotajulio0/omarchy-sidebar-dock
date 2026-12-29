@@ -1,0 +1,490 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import "model/ConfigModel.js" as ConfigModel
+import "model/DockModel.js" as DockModel
+import "ui"
+
+// Service entry point for jotajulio0.sidebar-dock.
+// Coordinates live config, Hyprland window tracking, MPRIS media, XDG Trash,
+// lazy-loaded settings window, per-monitor DockWindow surfaces, and ShellIpc.
+Item {
+  id: root
+
+  property var shell: null
+  property var manifest: null
+
+  property alias dockConfig: dockConfig
+  property alias media: mediaController
+  property alias trash: trashController
+  property alias pinnedModel: pinnedModel
+  property alias unpinnedModel: unpinnedModel
+
+  // Lazy-loaded settings window state (0 scene-graph memory when closed).
+  property bool settingsOpen: false
+  // Optional quick search popup screen name (null when closed).
+  property string searchPopupScreen: ""
+
+  // Shared translations loaded from i18n/*.json.
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
+  function tr(key) {
+    return strings.t(key)
+  }
+  function trn(key, count) {
+    return strings.tn(key, count)
+  }
+
+  DockConfig { id: dockConfig }
+  MediaController { id: mediaController }
+  TrashController { id: trashController }
+
+  ListModel { id: pinnedModel }
+  ListModel { id: unpinnedModel }
+
+  // Terminal and web-app desktop entries used for accurate window-to-app matching.
+  readonly property var terminalEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (entry.runInTerminal || String(entry.execString || "").indexOf("--app-id=") >= 0) {
+        out.push({
+          id: entry.id,
+          execString: entry.execString,
+          command: entry.command,
+          runInTerminal: entry.runInTerminal
+        })
+      }
+    }
+    return out
+  }
+
+  readonly property var webAppEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (String(entry.startupClass || "").indexOf("chrome-") === 0) {
+        out.push({ id: entry.id, startupClass: entry.startupClass })
+      }
+    }
+    return out
+  }
+
+  function entryForAppId(appId) {
+    var entry = DesktopEntries.heuristicLookup(appId)
+    if (entry) return entry
+    var id = DockModel.claimingEntryId(appId, root.terminalEntries)
+      || DockModel.webAppEntryId(appId, root.webAppEntries)
+    return id ? DesktopEntries.byId(id) : null
+  }
+
+  readonly property var splitState: {
+    var _appsRev = DesktopEntries.applications.values.length
+    var pinnedIds = (dockConfig.apps.pinned || []).filter(function(id) {
+      return !!DesktopEntries.byId(id)
+    })
+
+    var windows = []
+    var toplevels = Hyprland.toplevels.values
+    for (var i = 0; i < toplevels.length; i++) {
+      var hlWin = toplevels[i]
+      var wayland = hlWin.wayland
+      if (!wayland || !wayland.appId) continue
+      var ws = hlWin.workspace
+      var minimized = !!ws && DockModel.isMinimizedWorkspace(ws.name)
+      if (wayland.parent && !minimized) continue
+      var entry = root.entryForAppId(wayland.appId)
+      windows.push({
+        key: entry ? DockModel.standInKey(entry.id, entry.categories, pinnedIds) : wayland.appId,
+        hasEntry: !!entry && !entry.noDisplay,
+        workspaceId: ws ? ws.id : -1,
+        minimized: minimized,
+        focused: !!wayland.activated,
+        activated: !!wayland.activated,
+        address: hlWin.address,
+        toplevel: wayland
+      })
+    }
+
+    return DockModel.buildSplitItems(pinnedIds, windows, dockConfig.apps.showUnpinned)
+  }
+
+  readonly property var pinnedItems: splitState.pinned
+  readonly property var unpinnedItems: splitState.unpinned
+  readonly property var itemsByKey: {
+    var map = {}
+    for (var i = 0; i < pinnedItems.length; i++) map[pinnedItems[i].key] = pinnedItems[i]
+    for (var j = 0; j < unpinnedItems.length; j++) map[unpinnedItems[j].key] = unpinnedItems[j]
+    return map
+  }
+
+  function itemFor(key) {
+    return root.itemsByKey[key] || null
+  }
+
+  function syncListModel(model, items) {
+    var keys = items.map(function(item) { return item.key })
+    for (var i = 0; i < keys.length; i++) {
+      if (i < model.count && model.get(i).key === keys[i]) continue
+      var found = -1
+      for (var j = i + 1; j < model.count; j++) {
+        if (model.get(j).key === keys[i]) { found = j; break }
+      }
+      if (found >= 0) model.move(found, i, 1)
+      else model.insert(i, { key: keys[i] })
+    }
+    if (model.count > keys.length) model.remove(keys.length, model.count - keys.length)
+  }
+
+  onPinnedItemsChanged: {
+    syncListModel(pinnedModel, pinnedItems)
+    settleLaunches()
+  }
+  onUnpinnedItemsChanged: {
+    syncListModel(unpinnedModel, unpinnedItems)
+    settleLaunches()
+  }
+
+  // Launch pulse feedback (timer runs only while an app launch is settling).
+  property var launches: ({})
+  readonly property int launchTimeoutMs: 10000
+
+  function isLaunching(key) {
+    return root.launches[key] !== undefined
+  }
+
+  function settleLaunches() {
+    var next = {}
+    var changed = false
+    var now = Date.now()
+    for (var key in root.launches) {
+      var info = root.launches[key]
+      var item = root.itemsByKey[key]
+      var count = item ? item.windowCount : 0
+      if (count > info.windows || now - info.at > root.launchTimeoutMs) changed = true
+      else next[key] = info
+    }
+    if (changed) root.launches = next
+  }
+
+  Timer {
+    interval: 1000
+    repeat: true
+    running: Object.keys(root.launches).length > 0
+    onTriggered: root.settleLaunches()
+  }
+
+  // Desktop entry & icon helpers.
+  function entryForKey(key) {
+    return key ? DesktopEntries.byId(key) : null
+  }
+
+  function nameForKey(key) {
+    var entry = entryForKey(key)
+    return DockModel.sanitizePlainText(entry && entry.name ? entry.name : key, 80)
+  }
+
+  function iconForKey(key) {
+    var entry = entryForKey(key)
+    var candidates = DockModel.iconCandidates(entry ? entry.icon : "", key)
+    for (var i = 0; i < candidates.length; i++) {
+      var resolved = Quickshell.iconPath(candidates[i], true)
+      if (resolved && resolved.length > 0) return resolved
+    }
+    return Quickshell.iconPath("application-x-executable", true)
+  }
+
+  function trashIconSource(isEmpty) {
+    var candidates = isEmpty ? ["user-trash", "trash-empty"] : ["user-trash-full", "trash-full", "user-trash"]
+    for (var i = 0; i < candidates.length; i++) {
+      var resolved = Quickshell.iconPath(candidates[i], true)
+      if (resolved && resolved.length > 0) return resolved
+    }
+    return ""
+  }
+
+  function launchKey(key) {
+    var entry = entryForKey(key)
+    if (!entry) return
+    var current = root.itemsByKey[key]
+    var next = Object.assign({}, root.launches)
+    next[key] = { at: Date.now(), windows: current ? current.windowCount : 0 }
+    root.launches = next
+
+    if (entry.runInTerminal) {
+      var cmd = (entry.command || []).filter(function(word) {
+        return !/^%[a-zA-Z]$/.test(String(word))
+      })
+      if (cmd.length > 0) {
+        Util.execArgv(["omarchy-launch-tui"].concat(cmd))
+        return
+      }
+    }
+    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", entry.id + ".desktop"])
+  }
+
+  function activateItem(item) {
+    if (!item) return
+    if (!item.running) {
+      launchKey(item.key)
+      return
+    }
+    var monitor = Hyprland.focusedMonitor
+    var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+    var index = DockModel.pickWindow(item.windows, workspaceId)
+    if (index < 0) {
+      launchKey(item.key)
+      return
+    }
+    bringForward(item.windows[index])
+  }
+
+  property var _pendingNoAnimUnsets: []
+
+  function scheduleNoAnimUnset(address) {
+    if (_pendingNoAnimUnsets.indexOf(address) < 0) {
+      _pendingNoAnimUnsets = _pendingNoAnimUnsets.concat([address])
+    }
+    noAnimUnsetTimer.restart()
+  }
+
+  function flushNoAnimUnsets() {
+    noAnimUnsetTimer.stop()
+    var addresses = _pendingNoAnimUnsets
+    _pendingNoAnimUnsets = []
+    for (var i = 0; i < addresses.length; i++) {
+      Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "unset", window = "address:' + addresses[i] + '" })')
+    }
+  }
+
+  Component.onDestruction: flushNoAnimUnsets()
+
+  Timer {
+    id: noAnimUnsetTimer
+    interval: 400
+    repeat: false
+    onTriggered: root.flushNoAnimUnsets()
+  }
+
+  function bringForward(win) {
+    if (!win) return
+    var address = String(win.address || "").trim()
+    if (address && address.indexOf("0x") !== 0) address = "0x" + address
+    if (!/^0x[0-9a-f]+$/i.test(address)) {
+      if (win.toplevel) win.toplevel.activate()
+      return
+    }
+    var target = 'window = "address:' + address + '"'
+    if (win.minimized) {
+      var monitor = Hyprland.focusedMonitor
+      var ws = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+      if (!(ws >= 1)) return
+      Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "1", ' + target + ' })')
+      Hyprland.dispatch('hl.dsp.window.move({ workspace = "' + ws + '", ' + target + ' })')
+      scheduleNoAnimUnset(address)
+    }
+    Hyprland.dispatch('hl.dsp.focus({ ' + target + ' })')
+  }
+
+  function focusPlayerWindow() {
+    var entryId = mediaController.desktopEntry
+    if (entryId) {
+      var normalized = DockModel.normalizeId(entryId)
+      var item = root.itemsByKey[normalized]
+      if (item && item.running) {
+        activateItem(item)
+        return true
+      }
+    }
+    // Fallback: match by identity substring against running toplevel appIds.
+    var ident = String(mediaController.identity || "").toLowerCase()
+    if (!ident) return false
+    var toplevels = Hyprland.toplevels.values
+    for (var i = 0; i < toplevels.length; i++) {
+      var w = toplevels[i].wayland
+      if (!w || !w.appId) continue
+      if (String(w.appId).toLowerCase().indexOf(ident) >= 0) {
+        bringForward({
+          address: toplevels[i].address,
+          minimized: toplevels[i].workspace && DockModel.isMinimizedWorkspace(toplevels[i].workspace.name),
+          toplevel: w
+        })
+        return true
+      }
+    }
+    return false
+  }
+
+  function quitItem(item) {
+    if (!item || !item.windows) return
+    var wins = item.windows.slice()
+    for (var i = 0; i < wins.length; i++) {
+      if (wins[i].toplevel) wins[i].toplevel.close()
+    }
+  }
+
+  // Pinning & drag-and-drop helpers.
+  function isPinned(key) {
+    return (dockConfig.apps.pinned || []).indexOf(DockModel.normalizeId(key)) >= 0
+  }
+
+  function pinKey(key, index) {
+    var next = DockModel.pinAt(dockConfig.apps.pinned || [], key, index)
+    dockConfig.setPinned(next)
+  }
+
+  function unpinKey(key) {
+    var next = DockModel.unpin(dockConfig.apps.pinned || [], key)
+    dockConfig.setPinned(next)
+  }
+
+  function reorderPin(fromIndex, toIndex) {
+    if (fromIndex === toIndex) return
+    var next = DockModel.reorderPins(dockConfig.apps.pinned || [], fromIndex, toIndex)
+    dockConfig.setPinned(next)
+  }
+
+  // Search button action.
+  function triggerSearch(screenName) {
+    if (dockConfig.search.action === "popup") {
+      if (root.searchPopupScreen === screenName) root.searchPopupScreen = ""
+      else root.searchPopupScreen = String(screenName || "")
+      return
+    }
+    root.searchPopupScreen = ""
+    Util.execArgv(["omarchy-menu", "toggle"])
+  }
+
+  function closeSearchPopup() {
+    root.searchPopupScreen = ""
+  }
+
+  // Settings window lifecycle.
+  function openSettings() {
+    root.searchPopupScreen = ""
+    root.settingsOpen = true
+  }
+
+  function closeSettings() {
+    root.settingsOpen = false
+  }
+
+  function toggleSettings() {
+    if (root.settingsOpen) closeSettings()
+    else openSettings()
+  }
+
+  // Filtered screen list honoring config.monitors.
+  readonly property var targetScreens: {
+    var screens = Quickshell.screens
+    if (!screens || screens.length === 0) return []
+    if (dockConfig.monitors === "primary") return [screens[0]]
+    if (dockConfig.monitors === "focused") {
+      var mon = Hyprland.focusedMonitor
+      var name = mon ? String(mon.name || "") : ""
+      for (var i = 0; i < screens.length; i++) {
+        if (String(screens[i].name) === name) return [screens[i]]
+      }
+      return [screens[0]]
+    }
+    return screens
+  }
+
+  // Bar edge reported by Omarchy shell so the dock can avoid conflicting placement.
+  readonly property string barEdge: shell && shell.bar && !shell.bar.barHidden
+    ? String(shell.bar.position || "top") : ""
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      var name = event ? String(event.name) : ""
+      if (name === "fullscreen") {
+        Hyprland.refreshWorkspaces()
+        Hyprland.refreshToplevels()
+      }
+    }
+  }
+
+  // Lazy-loaded SettingsWindow (destroys scene graph when closed).
+  Loader {
+    id: settingsLoader
+    active: root.settingsOpen
+    source: Qt.resolvedUrl("ui/SettingsWindow.qml")
+    onLoaded: {
+      if (item) {
+        item.dock = root
+        item.dockConfig = dockConfig
+      }
+    }
+  }
+
+  Variants {
+    model: root.targetScreens
+    delegate: Component {
+      DockWindow {
+        required property var modelData
+        dock: root
+        screen: modelData
+      }
+    }
+  }
+
+  ShellIpc {
+    target: "jotajulio0.sidebar-dock"
+
+    function toggleSettings(): void { root.toggleSettings() }
+    function openSearch(): void {
+      var mon = Hyprland.focusedMonitor
+      root.triggerSearch(mon ? String(mon.name || "") : "")
+    }
+    function pin(desktopId: string): string {
+      root.pinKey(desktopId)
+      return "ok"
+    }
+    function unpin(desktopId: string): string {
+      root.unpinKey(desktopId)
+      return "ok"
+    }
+    function set(path: string, valueJson: string): string {
+      try {
+        var parsed = JSON.parse(valueJson)
+        dockConfig.setValue(path, parsed)
+        return "ok"
+      } catch (e) {
+        dockConfig.setValue(path, valueJson)
+        return "ok"
+      }
+    }
+    function reset(): string {
+      dockConfig.resetDefaults()
+      return "ok"
+    }
+    function emptyTrash(): string {
+      trashController.emptyTrash()
+      return "ok"
+    }
+    function status(): string {
+      return JSON.stringify({
+        plugin: "jotajulio0.sidebar-dock",
+        pinnedCount: root.pinnedItems.length,
+        unpinnedCount: root.unpinnedItems.length,
+        trashCount: trashController.itemCount,
+        settingsOpen: root.settingsOpen,
+        media: mediaController.statusJson(),
+        config: dockConfig.data
+      })
+    }
+  }
+
+  Component.onCompleted: {
+    syncListModel(pinnedModel, pinnedItems)
+    syncListModel(unpinnedModel, unpinnedItems)
+  }
+}
