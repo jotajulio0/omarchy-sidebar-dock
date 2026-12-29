@@ -121,3 +121,10 @@ test("resolveRadius inherits Omarchy theme cornerRadius in theme mode", () => {
   assert.equal(ConfigModel.resolveRadius("pill", 0, 56), 28)
   assert.equal(ConfigModel.resolveRadius("rounded", 0, 56), 15)
 })
+
+test("normalizeDesktopId preserves reverse-DNS IDs ending in .desktop", () => {
+  assert.equal(ConfigModel.normalizeDesktopId("org.telegram.desktop"), "org.telegram.desktop")
+  assert.equal(ConfigModel.normalizeDesktopId("org.telegram.desktop.desktop"), "org.telegram.desktop")
+  assert.equal(ConfigModel.normalizeDesktopId("firefox.desktop"), "firefox")
+  assert.equal(ConfigModel.normalizeDesktopId("kitty"), "kitty")
+})

@@ -77,7 +77,10 @@ function asBool(value, fallback) {
 
 function normalizeDesktopId(value) {
   var id = String(value === undefined || value === null ? "" : value).trim()
-  if (id.slice(-8) === ".desktop") id = id.slice(0, -8)
+  if (id.slice(-16) === ".desktop.desktop") return id.slice(0, -8)
+  if (id.slice(-8) === ".desktop" && id.slice(0, -8).indexOf(".") === -1) {
+    return id.slice(0, -8)
+  }
   return id
 }
 

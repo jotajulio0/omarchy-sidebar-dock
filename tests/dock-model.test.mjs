@@ -161,3 +161,16 @@ test("mapPointerToRest maps live app-strip coordinates cleanly into rest space",
   assert.equal(DockModel.mapPointerToRest(241, 40, 240, 40, 200), -1)
   assert.equal(DockModel.mapPointerToRest(100, 40, 40, 40, 200), -1)
 })
+
+test("normalizeId preserves reverse-DNS IDs ending in .desktop", () => {
+  assert.equal(DockModel.normalizeId("org.telegram.desktop"), "org.telegram.desktop")
+  assert.equal(DockModel.normalizeId("org.telegram.desktop.desktop"), "org.telegram.desktop")
+  assert.equal(DockModel.normalizeId("firefox.desktop"), "firefox")
+  const split = DockModel.buildSplitItems(
+    ["org.telegram.desktop"],
+    [{ key: "org.telegram.desktop", hasEntry: true, workspaceId: 1, address: "0x1", focused: false, title: "Telegram" }],
+    true
+  )
+  assert.equal(split.pinned[0].key, "org.telegram.desktop")
+  assert.equal(split.pinned[0].running, true)
+})

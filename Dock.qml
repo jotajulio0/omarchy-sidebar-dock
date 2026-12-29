@@ -186,8 +186,19 @@ Item {
   }
 
   // Desktop entry & icon helpers.
+  // Preserves reverse-DNS IDs that legitimately end in ".desktop" (e.g. org.telegram.desktop).
+  function resolveDesktopId(rawId) {
+    var id = String(rawId === undefined || rawId === null ? "" : rawId).trim()
+    if (!id) return ""
+    if (DesktopEntries.byId(id)) return id
+    if (id.slice(-8) === ".desktop" && DesktopEntries.byId(id.slice(0, -8))) return id.slice(0, -8)
+    if (DesktopEntries.byId(id + ".desktop")) return id + ".desktop"
+    return DockModel.normalizeId(id)
+  }
+
   function entryForKey(key) {
-    return key ? DesktopEntries.byId(key) : null
+    var resolved = resolveDesktopId(key)
+    return resolved ? DesktopEntries.byId(resolved) : null
   }
 
   function isMediaAppPlaying(item, nowPlayingVisible) {
@@ -355,16 +366,17 @@ Item {
 
   // Pinning & drag-and-drop helpers.
   function isPinned(key) {
-    return (dockConfig.apps.pinned || []).indexOf(DockModel.normalizeId(key)) >= 0
+    var resolved = resolveDesktopId(key)
+    return (dockConfig.apps.pinned || []).indexOf(resolved) >= 0
   }
 
   function pinKey(key, index) {
-    var next = DockModel.pinAt(dockConfig.apps.pinned || [], key, index)
+    var next = DockModel.pinAt(dockConfig.apps.pinned || [], resolveDesktopId(key), index)
     dockConfig.setPinned(next)
   }
 
   function unpinKey(key) {
-    var next = DockModel.unpin(dockConfig.apps.pinned || [], key)
+    var next = DockModel.unpin(dockConfig.apps.pinned || [], resolveDesktopId(key))
     dockConfig.setPinned(next)
   }
 
