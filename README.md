@@ -38,7 +38,7 @@ On first run (if `~/.config/omarchy/sidebar-dock.json` does not exist), the plug
 
 ```bash
 omarchy plugin disable jotajulio0.sidebar-dock
-omarchy plugin remove jotajulio0.sidebar-dock
+omarchy plugin remove jotajulio0.sidebar-dock --yes
 ```
 
 To re-enable Omarchy's built-in dock and optionally remove saved settings:
@@ -121,6 +121,7 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
 | `appearance` | `radiusMode` | `theme`, `rounded`, `pill`, `sharp` | `theme` inherits Hyprland `decoration:rounding` directly |
 | `appearance` | `windowGap` | `0–24` | Extra spacing between the dock and tiled windows in `always` mode |
 | `magnify` | `enabled` / `scale` / `radius` | `bool` / `1.0–1.8` / `1.5–4.0` | macOS-style cosine magnification wave (app icons only) |
+| `apps` | `folders` | `[{ id, name, apps }]` | App Folder definitions referenced in `apps.pinned` via `"folder:<id>"` tokens |
 | `apps` | `showFocusedTitle` / `focusedTitleMaxWidth` | `bool` / `80–220` | Sidebar-style expanded pill showing the focused window title |
 | `apps` | `multiWindowIndicator` | `dots`, `badge`, `both`, `off` | Lightweight multi-window indicator style |
 | `search` | `action` | `omarchy-menu`, `popup` | Trigger Omarchy menu or built-in quick search popup |
@@ -169,7 +170,7 @@ bash scripts/check-ram.sh
 - Runs inside the single long-lived `omarchy-shell` process — no extra daemon or runtime.
 - Pure JavaScript models under `model/` isolate config normalization, window matching, drag-and-drop pinning, magnification math, and MPRIS player ranking.
 - Event-driven data sources only: `Quickshell.Hyprland`, `Quickshell.Services.Mpris`, `FileView`, and `gio monitor trash:///`.
-- `SettingsWindow.qml` and `AppSearchPopup.qml` are instantiated behind lazy `Loader`s and destroyed immediately when closed.
+- `SettingsWindow.qml`, `AppSearchPopup.qml`, and `FolderPopup.qml` are instantiated behind lazy `Loader`s and destroyed immediately when closed.
 - Icons and album art enforce bounded `sourceSize` values with `asynchronous: true` and `cache: true`.
 
 See [AGENTS.md](AGENTS.md) for maintainer guidelines intended for future AI coding agents.
