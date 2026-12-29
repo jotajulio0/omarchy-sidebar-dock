@@ -24,6 +24,8 @@ ui/
   DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), constant popupRoom, exclusiveZone + windowGap in always mode, centered dividers, right-click window switcher, tooltip
   SearchButton.qml       App search trigger (excluded from magnification)
   AppSlot.qml            App icon slot with magnification, media-aware focused title pill, animated multi-window dots/badge, launch pulse, drag-and-drop
+  FolderSlot.qml         App Folder dock slot (2x2 member icon grid, empty vector fallback, magnification, drag-and-drop, running dot/pill)
+  FolderPopup.qml        Lazy-loaded Sidebar-style App Folder popover PanelWindow with inline edit mode (rename, add/remove apps, ungroup, delete)
   AppIcon.qml            Async mipmapped icon loader with bounded decodeSize and crossfade on theme change
   DockSeparator.qml      Orientation-aware centered divider bar
   NowPlayingCard.qml     Horizontal/vertical MPRIS media card with album art, marquee title, transport controls
@@ -51,7 +53,9 @@ scripts/
    - Bound and sanitize user/metadata strings via `sanitizePlainText` / `formatTrackLine`.
    - Guard dotted config mutations in `ConfigModel.setPath` against prototype keys and unknown schema leaves.
 6. **Memory efficiency & surface stability.**
-   - Keep `SettingsWindow.qml` and `AppSearchPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s.
+   - Keep `SettingsWindow.qml`, `AppSearchPopup.qml`, and `FolderPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s.
+   - Read `DesktopEntry.actions` on demand only when opening an app context menu (zero persistent memory).
+   - Folders live as `"folder:<id>"` tokens inside `apps.pinned` paired with definitions in `apps.folders`; window claiming routes member windows to the folder without duplicating them in unpinned running apps.
    - Keep `DockWindow.qml`'s `popupRoom` constant so opening menus never resizes the layer-shell surface mid-click.
    - Reserve `exclusiveZone` (including `appearance.windowGap`) only when `visibility === "always"`.
    - Represent multi-window apps with lightweight QML `Rectangle`s (dots/count badge) + right-click window switcher — avoid live Wayland screencopy thumbnail previews, which consume significant VRAM/RAM and CPU.

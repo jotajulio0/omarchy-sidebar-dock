@@ -12,6 +12,8 @@ Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero ext
 - **Floating-island layout** — centered along `bottom`, `top`, `left`, or `right` edges, adapting cleanly to horizontal and vertical orientations.
 - **App search trigger** — launches `omarchy menu` by default or switches to a lazy-loaded centered Raycast-inspired search overlay `PanelWindow` (running/pinned prioritization, inline descriptions, status tags, keyboard navigation, and `Ctrl+P` to pin/unpin).
 - **Pinned vs. unpinned separation** — separates pinned applications from running unpinned applications with an orientation-aware divider bar, plus drag-and-drop reordering and drag-to-pin promotion.
+- **App Folders (Sidebar-style)** — group apps into compact 2x2 preview folders that open a lazy-loaded popover card with inline renaming, add/remove app search, running/focused indicators, ungroup, and delete. Right-click any app (`New Folder with App...` / `Move to "..."`) or the dock background (`New Folder...`).
+- **App-specific `.desktop` actions** — right-click menus natively surface each app's freedesktop `[Desktop Action ...]` entries (e.g., Brave's `New Window` / `New Incognito Window`, Zed's `Open a new workspace`) directly from `Quickshell.DesktopEntry.actions` with zero extra background overhead.
 - **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`) scoped strictly to App icons (excluding Search, Now Playing, and Trash, and pausing cleanly while a context menu is open).
 - **Focused window title pill** — optionally expands the currently focused app into a Sidebar-inspired `[Icon + Title]` pill on horizontal docks, fed directly by Wayland `ToplevelManager` with zero extra IPC. Automatically hides when the focused app is actively playing media inside the visible Now Playing card.
 - **Multi-window indicators** — lightweight `dots`, numeric `badge`, `both`, or `off` indicators (zero GPU screencopy overhead) with a subtle animated active-pill transition when switching focus between windows of the same app, plus a right-click open-window switcher listing every window's workspace and title.
@@ -31,6 +33,29 @@ omarchy plugin add https://github.com/jotajulio0/omarchy-sidebar-dock --enable -
 ```
 
 On first run (if `~/.config/omarchy/sidebar-dock.json` does not exist), the plugin automatically imports `dock.pinned` from `~/.config/omarchy/shell.json`.
+
+## Removal
+
+```bash
+omarchy plugin disable jotajulio0.sidebar-dock
+omarchy plugin remove jotajulio0.sidebar-dock
+```
+
+To re-enable Omarchy's built-in dock and optionally remove saved settings:
+
+```bash
+omarchy plugin enable omarchy.dock
+rm -f ~/.config/omarchy/sidebar-dock.json
+```
+
+## Dependencies
+
+No additional packages are required beyond a standard Omarchy desktop installation:
+
+- `omarchy-shell` / Quickshell (Qt 6.12+)
+- `gio` (`glib2`) — event-driven XDG Trash monitoring, listing, and emptying
+- `uwsm-app` / `gtk-launch` — launching applications and desktop actions
+- `omarchy-menu` — optional, used when `search.action` is set to `omarchy-menu`
 
 ## Configuration
 
@@ -63,6 +88,7 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
   },
   "apps": {
     "pinned": [],
+    "folders": [],
     "showUnpinned": true,
     "showSeparator": true,
     "indicatorStyle": "pill",
@@ -108,6 +134,9 @@ omarchy-shell jotajulio0.sidebar-dock toggleSettings
 omarchy-shell jotajulio0.sidebar-dock openSearch
 omarchy-shell jotajulio0.sidebar-dock pin <desktop-id>
 omarchy-shell jotajulio0.sidebar-dock unpin <desktop-id>
+omarchy-shell jotajulio0.sidebar-dock createFolder "Creative" '["gimp","inkscape"]'
+omarchy-shell jotajulio0.sidebar-dock openFolder f-1
+omarchy-shell jotajulio0.sidebar-dock deleteFolder f-1
 omarchy-shell jotajulio0.sidebar-dock set appearance.iconSize 42
 omarchy-shell jotajulio0.sidebar-dock set magnify.scale 1.55
 omarchy-shell jotajulio0.sidebar-dock set position left
