@@ -3,22 +3,16 @@ import Quickshell.Services.Mpris
 import "model/MediaModel.js" as MediaModel
 
 // Reactive MPRIS controller backed directly by Quickshell.Services.Mpris.
-// Uses zero polling timers and tracks per-player signals via Instantiator.
+// Updates rankedPlayers and activePlayer explicitly via signals to avoid
+// QML binding loops and polling timers.
 Item {
   id: root
 
   property string preferredPlayerKey: ""
-  property int _revision: 0
+  property var rankedPlayers: []
+  property var activePlayer: null
 
   readonly property var players: Mpris.players ? Mpris.players.values : []
-  readonly property var rankedPlayers: {
-    var _r = root._revision
-    return MediaModel.rankPlayers(root.players, root.preferredPlayerKey)
-  }
-  readonly property var activePlayer: {
-    var _r = root._revision
-    return MediaModel.pickActivePlayer(root.players, root.preferredPlayerKey)
-  }
   readonly property bool hasPlayer: activePlayer !== null
   readonly property bool hasMedia: activePlayer !== null && MediaModel.hasMetadata(activePlayer)
   readonly property bool isPlaying: !!activePlayer && !!activePlayer.isPlaying
@@ -34,8 +28,14 @@ Item {
   readonly property bool canGoNext: !!activePlayer && !!activePlayer.canGoNext
   readonly property bool canTogglePlaying: !!activePlayer && (!!activePlayer.canTogglePlaying || !!activePlayer.canPlay || !!activePlayer.canPause)
 
-  function bump() {
-    root._revision += 1
+  function refresh() {
+    var list = root.players || []
+    root.rankedPlayers = MediaModel.rankPlayers(list, root.preferredPlayerKey)
+    root.activePlayer = MediaModel.pickActivePlayer(list, root.preferredPlayerKey)
+  }
+
+  function scheduleRefresh() {
+    refreshTimer.restart()
   }
 
   function keyFor(player) {
@@ -52,7 +52,7 @@ Item {
     for (var i = 0; i < players.length; i++) {
       if (MediaModel.playerKey(players[i]) === k) {
         preferredPlayerKey = k
-        bump()
+        refresh()
         return true
       }
     }
@@ -69,7 +69,7 @@ Item {
     }
     var next = list[(index + 1) % list.length]
     preferredPlayerKey = MediaModel.playerKey(next)
-    bump()
+    refresh()
     return true
   }
 
@@ -117,7 +117,17 @@ Item {
     }
   }
 
-  onPlayersChanged: bump()
+  // Coalesce bursty MPRIS metadata updates (title/artist/isPlaying arrive separately).
+  Timer {
+    id: refreshTimer
+    interval: 40
+    repeat: false
+    onTriggered: root.refresh()
+  }
+
+  Component.onCompleted: refresh()
+  onPlayersChanged: scheduleRefresh()
+  onPreferredPlayerKeyChanged: refresh()
 
   Instantiator {
     model: root.players
@@ -125,9 +135,9 @@ Item {
       required property var modelData
       target: modelData
       ignoreUnknownSignals: true
-      function onIsPlayingChanged() { root.bump() }
-      function onTrackTitleChanged() { root.bump() }
-      function onTrackArtistChanged() { root.bump() }
+      function onIsPlayingChanged() { root.scheduleRefresh() }
+      function onTrackTitleChanged() { root.scheduleRefresh() }
+      function onTrackArtistChanged() { root.scheduleRefresh() }
     }
   }
 }
