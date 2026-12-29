@@ -349,11 +349,22 @@ Item {
     dockConfig.setPinned(next)
   }
 
+  function screenByName(name) {
+    var screens = Quickshell.screens
+    if (!screens || screens.length === 0) return null
+    var target = String(name || "")
+    for (var i = 0; i < screens.length; i++) {
+      if (String(screens[i].name) === target) return screens[i]
+    }
+    return screens[0]
+  }
+
   // Search button action.
   function triggerSearch(screenName) {
     if (dockConfig.search.action === "popup") {
-      if (root.searchPopupScreen === screenName) root.searchPopupScreen = ""
-      else root.searchPopupScreen = String(screenName || "")
+      root.settingsOpen = false
+      if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
+      else root.searchPopupScreen = String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : ""))
       return
     }
     root.searchPopupScreen = ""
@@ -419,6 +430,19 @@ Item {
       if (item) {
         item.dock = root
         item.dockConfig = dockConfig
+      }
+    }
+  }
+
+  // Lazy-loaded quick search overlay PanelWindow (destroys scene graph when closed).
+  Loader {
+    id: searchPopupLoader
+    active: root.searchPopupScreen !== ""
+    source: Qt.resolvedUrl("ui/AppSearchPopup.qml")
+    onLoaded: {
+      if (item) {
+        item.dock = root
+        item.screen = root.screenByName(root.searchPopupScreen)
       }
     }
   }
