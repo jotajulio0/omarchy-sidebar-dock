@@ -3,8 +3,8 @@ import qs.Commons
 import qs.Commons as Commons
 
 // Compact macOS Sidebar-inspired Now Playing pill card inside the dock.
-// Adapts between horizontal (album art + scrolling title + transport row) and
-// vertical (compact art + play/pause trigger) layouts.
+// Horizontal layout uses 3 columns: album art, stacked title/artist, and
+// vertically centered transport controls. Vertical dock stays compact.
 Rectangle {
   id: root
 
@@ -25,11 +25,12 @@ Rectangle {
   readonly property bool isPlaying: !!media && media.isPlaying
   readonly property bool activeVisible: visibilityMode === "always"
     || (visibilityMode === "auto" && hasMedia)
-  readonly property string displayLine: {
+  readonly property string titleLine: {
     if (!media) return ""
-    if (hasMedia) return media.trackLine
+    if (hasMedia) return media.title || media.trackLine
     return dock ? dock.tr("media.nothingPlaying") : ""
   }
+  readonly property string artistLine: (hasMedia && media && media.artist) ? media.artist : ""
   readonly property string fallbackIcon: {
     if (!dock || !media) return ""
     if (media.desktopEntry) return dock.iconForKey(media.desktopEntry)
@@ -42,7 +43,12 @@ Rectangle {
     ? Math.max(28, Math.min(44, iconSize))
     : Math.max(22, pillHeight - 8)
   readonly property int padH: 6
-  readonly property int textMaxW: Math.max(96, maxWidth - (showAlbumArt ? artSize + 8 : 0) - padH * 2)
+  readonly property int rowGap: 7
+  readonly property int controlsWidth: 64
+  readonly property int textMaxW: Math.max(
+    72,
+    maxWidth - (showAlbumArt ? artSize + rowGap : 0) - controlsWidth - rowGap - padH * 2
+  )
 
   visible: activeVisible
   implicitWidth: activeVisible ? (vertical ? artSize + 10 : Math.min(maxWidth, contentRow.implicitWidth + padH * 2)) : 0
@@ -54,16 +60,16 @@ Rectangle {
   border.width: 1
   border.color: Util.alpha(Commons.Color.foreground, 0.11)
 
-  // Horizontal layout.
+  // Horizontal 3-column layout: [Art] [Title / Artist] [Prev Play/Pause Next].
   Row {
     id: contentRow
     visible: !root.vertical
     anchors.verticalCenter: parent.verticalCenter
     anchors.left: parent.left
     anchors.leftMargin: root.padH
-    spacing: 8
+    spacing: root.rowGap
 
-    // Album art / player icon button (click focuses player window).
+    // Column 1: Album art / player icon button (click focuses player window).
     Rectangle {
       id: artFrame
       visible: root.showAlbumArt
@@ -120,11 +126,11 @@ Rectangle {
       }
     }
 
-    // Track label + transport controls.
+    // Column 2: Stacked title (marquee) + artist (elided).
     Column {
       anchors.verticalCenter: parent.verticalCenter
       width: root.textMaxW
-      spacing: 1
+      spacing: 0
 
       Item {
         id: titleClip
@@ -134,7 +140,7 @@ Rectangle {
 
         PlainText {
           id: trackText
-          text: root.displayLine
+          text: root.titleLine
           font.pixelSize: Style.font.caption
           font.bold: root.hasMedia
           color: root.hasMedia ? Commons.Color.foreground : Util.alpha(Commons.Color.foreground, 0.55)
@@ -178,27 +184,57 @@ Rectangle {
         }
       }
 
-      Row {
-        spacing: 4
+      PlainText {
+        visible: root.artistLine.length > 0
+        width: parent.width
+        elide: Text.ElideRight
+        maximumLineCount: 1
+        text: root.artistLine
+        font.pixelSize: Math.max(9, Style.font.caption - 1)
+        color: Util.alpha(Commons.Color.foreground, 0.65)
 
-        TransportButton {
-          glyph: "󰒮"
-          enabledAction: !!root.media && root.media.canGoPrevious
-          onTriggered: if (root.media) root.media.previous()
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          acceptedButtons: Qt.LeftButton | Qt.RightButton
+          onClicked: function(event) {
+            if (event.button === Qt.RightButton) {
+              if (root.dockWindow) root.dockWindow.openMediaMenu(root)
+              return
+            }
+            if (root.dock) root.dock.focusPlayerWindow()
+          }
+          onWheel: function(wheel) {
+            if (!root.media) return
+            if (wheel.angleDelta.y > 0) root.media.previous()
+            else if (wheel.angleDelta.y < 0) root.media.next()
+          }
         }
+      }
+    }
 
-        TransportButton {
-          glyph: root.isPlaying ? "󰏤" : "󰐊"
-          emphasized: root.isPlaying
-          enabledAction: !!root.media && root.media.canTogglePlaying
-          onTriggered: if (root.media) root.media.playPause()
-        }
+    // Column 3: Centered transport controls.
+    Row {
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: 2
 
-        TransportButton {
-          glyph: "󰒭"
-          enabledAction: !!root.media && root.media.canGoNext
-          onTriggered: if (root.media) root.media.next()
-        }
+      TransportButton {
+        glyph: "󰒮"
+        enabledAction: !!root.media && root.media.canGoPrevious
+        onTriggered: if (root.media) root.media.previous()
+      }
+
+      TransportButton {
+        glyph: root.isPlaying ? "󰏤" : "󰐊"
+        emphasized: root.isPlaying
+        enabledAction: !!root.media && root.media.canTogglePlaying
+        onTriggered: if (root.media) root.media.playPause()
+      }
+
+      TransportButton {
+        glyph: "󰒭"
+        enabledAction: !!root.media && root.media.canGoNext
+        onTriggered: if (root.media) root.media.next()
       }
     }
   }
@@ -252,7 +288,7 @@ Rectangle {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onEntered: if (root.dockWindow) root.dockWindow.showTooltip(root, root.displayLine)
+      onEntered: if (root.dockWindow) root.dockWindow.showTooltip(root, root.media ? root.media.trackLine : root.titleLine)
       onExited: if (root.dockWindow) root.dockWindow.hideTooltip(root)
       onClicked: function(event) {
         if (event.button === Qt.RightButton) {
@@ -276,8 +312,8 @@ Rectangle {
     property bool emphasized: false
     signal triggered()
 
-    width: 22
-    height: 16
+    width: 20
+    height: 22
     radius: root.radius > 0 ? Math.min(6, root.radius) : 0
     opacity: enabledAction ? 1.0 : 0.35
     color: tMouse.pressed
