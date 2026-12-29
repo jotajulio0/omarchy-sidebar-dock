@@ -1,0 +1,297 @@
+import QtQuick
+import qs.Commons
+import qs.Commons as Commons
+
+// Compact macOS Sidebar-inspired Now Playing pill card inside the dock.
+// Adapts between horizontal (album art + scrolling title + transport row) and
+// vertical (compact art + play/pause trigger) layouts.
+Rectangle {
+  id: root
+
+  property var dock: null
+  property var dockWindow: null
+  property bool vertical: false
+  property int iconSize: 38
+  property string visibilityMode: "auto"
+  property int maxWidth: 220
+  property bool showAlbumArt: true
+  property bool scrollText: true
+  property real cornerRadius: 0
+  property bool dockShown: true
+
+  readonly property var media: dock ? dock.media : null
+  readonly property bool hasMedia: !!media && media.hasMedia
+  readonly property bool isPlaying: !!media && media.isPlaying
+  readonly property bool activeVisible: visibilityMode === "always"
+    || (visibilityMode === "auto" && hasMedia)
+  readonly property string displayLine: {
+    if (!media) return ""
+    if (hasMedia) return media.trackLine
+    return dock ? dock.tr("media.nothingPlaying") : ""
+  }
+  readonly property string fallbackIcon: {
+    if (!dock || !media) return ""
+    if (media.desktopEntry) return dock.iconForKey(media.desktopEntry)
+    return ""
+  }
+
+  readonly property int artSize: Math.max(28, Math.min(44, iconSize))
+  readonly property int padH: 8
+  readonly property int padV: 5
+  readonly property int textMaxW: Math.max(96, maxWidth - (showAlbumArt ? artSize + 8 : 0) - padH * 2)
+
+  visible: activeVisible
+  implicitWidth: activeVisible ? (vertical ? artSize + 10 : Math.min(maxWidth, contentRow.implicitWidth + padH * 2)) : 0
+  implicitHeight: activeVisible ? (vertical ? artSize + 10 : Math.max(artSize + padV * 2, iconSize + 6)) : 0
+  radius: cornerRadius > 0 ? Math.max(4, Math.min(cornerRadius - 2, Math.round(implicitHeight * 0.24))) : 0
+  color: Util.alpha(Commons.Color.foreground, 0.08)
+  border.width: 1
+  border.color: Util.alpha(Commons.Color.foreground, 0.11)
+
+  // Horizontal layout.
+  Row {
+    id: contentRow
+    visible: !root.vertical
+    anchors.verticalCenter: parent.verticalCenter
+    anchors.left: parent.left
+    anchors.leftMargin: root.padH
+    spacing: 8
+
+    // Album art / player icon button (click focuses player window).
+    Rectangle {
+      id: artFrame
+      visible: root.showAlbumArt
+      anchors.verticalCenter: parent.verticalCenter
+      width: root.artSize
+      height: root.artSize
+      radius: root.radius > 0 ? Math.max(4, Math.min(Math.round(root.artSize * 0.22), root.radius)) : 0
+      color: Util.alpha(Commons.Color.foreground, 0.08)
+      clip: true
+
+      Image {
+        id: artImg
+        anchors.fill: parent
+        visible: status === Image.Ready
+        source: root.media && root.media.artUrl ? root.media.artUrl : ""
+        sourceSize: Qt.size(96, 96)
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: true
+      }
+
+      AppIcon {
+        anchors.fill: parent
+        anchors.margins: 4
+        visible: artImg.status !== Image.Ready && root.fallbackIcon.length > 0
+        decodeSize: 64
+        source: root.fallbackIcon
+      }
+
+      PlainText {
+        anchors.centerIn: parent
+        visible: artImg.status !== Image.Ready && root.fallbackIcon.length === 0
+        text: "󰎈"
+        color: root.isPlaying ? Commons.Color.accent : Util.alpha(Commons.Color.foreground, 0.72)
+        font.pixelSize: Math.round(root.artSize * 0.52)
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: function(event) {
+          if (event.button === Qt.RightButton) {
+            if (root.dockWindow) root.dockWindow.openMediaMenu(root)
+            return
+          }
+          if (root.dock) root.dock.focusPlayerWindow()
+        }
+        onWheel: function(wheel) {
+          if (!root.media) return
+          if (wheel.angleDelta.y > 0) root.media.previous()
+          else if (wheel.angleDelta.y < 0) root.media.next()
+        }
+      }
+    }
+
+    // Track label + transport controls.
+    Column {
+      anchors.verticalCenter: parent.verticalCenter
+      width: root.textMaxW
+      spacing: 2
+
+      Item {
+        id: titleClip
+        width: parent.width
+        height: trackText.implicitHeight
+        clip: true
+
+        PlainText {
+          id: trackText
+          text: root.displayLine
+          font.pixelSize: Style.font.caption
+          font.bold: root.hasMedia
+          color: root.hasMedia ? Commons.Color.foreground : Util.alpha(Commons.Color.foreground, 0.55)
+
+          readonly property bool needsScroll: implicitWidth > titleClip.width
+
+          NumberAnimation on x {
+            id: marquee
+            running: root.scrollText
+              && trackText.needsScroll
+              && root.isPlaying
+              && root.visible
+              && root.dockShown
+              && !root.vertical
+              && !Style.reduceMotion
+            loops: Animation.Infinite
+            from: 0
+            to: -(trackText.implicitWidth + 24)
+            duration: Style.duration(Math.max(4500, trackText.implicitWidth * 28))
+            easing.type: Easing.Linear
+            onRunningChanged: if (!running) trackText.x = 0
+          }
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          acceptedButtons: Qt.LeftButton | Qt.RightButton
+          onClicked: function(event) {
+            if (event.button === Qt.RightButton) {
+              if (root.dockWindow) root.dockWindow.openMediaMenu(root)
+              return
+            }
+            if (root.dock) root.dock.focusPlayerWindow()
+          }
+          onWheel: function(wheel) {
+            if (!root.media) return
+            if (wheel.angleDelta.y > 0) root.media.previous()
+            else if (wheel.angleDelta.y < 0) root.media.next()
+          }
+        }
+      }
+
+      Row {
+        spacing: 4
+
+        TransportButton {
+          glyph: "󰒮"
+          enabledAction: !!root.media && root.media.canGoPrevious
+          onTriggered: if (root.media) root.media.previous()
+        }
+
+        TransportButton {
+          glyph: root.isPlaying ? "󰏤" : "󰐊"
+          emphasized: root.isPlaying
+          enabledAction: !!root.media && root.media.canTogglePlaying
+          onTriggered: if (root.media) root.media.playPause()
+        }
+
+        TransportButton {
+          glyph: "󰒭"
+          enabledAction: !!root.media && root.media.canGoNext
+          onTriggered: if (root.media) root.media.next()
+        }
+      }
+    }
+  }
+
+  // Vertical compact layout.
+  Item {
+    visible: root.vertical
+    anchors.centerIn: parent
+    width: root.artSize
+    height: root.artSize
+
+    Rectangle {
+      anchors.fill: parent
+      radius: root.radius > 0 ? Math.max(4, Math.min(Math.round(root.artSize * 0.22), root.radius)) : 0
+      color: Util.alpha(Commons.Color.foreground, 0.08)
+      clip: true
+
+      Image {
+        id: vArtImg
+        anchors.fill: parent
+        visible: status === Image.Ready
+        source: root.media && root.media.artUrl ? root.media.artUrl : ""
+        sourceSize: Qt.size(96, 96)
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: true
+      }
+
+      PlainText {
+        anchors.centerIn: parent
+        visible: vArtImg.status !== Image.Ready
+        text: "󰎈"
+        font.pixelSize: Math.round(root.artSize * 0.5)
+      }
+
+      Rectangle {
+        anchors.fill: parent
+        color: Util.alpha(Commons.Color.background, vMouse.containsMouse ? 0.62 : 0.30)
+        PlainText {
+          anchors.centerIn: parent
+          text: root.isPlaying ? "󰏤" : "󰐊"
+          color: Commons.Color.foreground
+          font.pixelSize: Math.round(root.artSize * 0.48)
+        }
+      }
+    }
+
+    MouseArea {
+      id: vMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onEntered: if (root.dockWindow) root.dockWindow.showTooltip(root, root.displayLine)
+      onExited: if (root.dockWindow) root.dockWindow.hideTooltip(root)
+      onClicked: function(event) {
+        if (event.button === Qt.RightButton) {
+          if (root.dockWindow) root.dockWindow.openMediaMenu(root)
+          return
+        }
+        if (root.media) root.media.playPause()
+      }
+      onWheel: function(wheel) {
+        if (!root.media) return
+        if (wheel.angleDelta.y > 0) root.media.previous()
+        else if (wheel.angleDelta.y < 0) root.media.next()
+      }
+    }
+  }
+
+  component TransportButton: Rectangle {
+    id: tbtn
+    property string glyph: ""
+    property bool enabledAction: false
+    property bool emphasized: false
+    signal triggered()
+
+    width: 24
+    height: 18
+    radius: root.radius > 0 ? Math.min(6, root.radius) : 0
+    opacity: enabledAction ? 1.0 : 0.35
+    color: tMouse.pressed
+      ? Util.alpha(Commons.Color.foreground, 0.22)
+      : (tMouse.containsMouse && enabledAction ? Util.alpha(Commons.Color.foreground, 0.14) : "transparent")
+
+    PlainText {
+      anchors.centerIn: parent
+      text: tbtn.glyph
+      color: tbtn.emphasized ? Commons.Color.accent : Commons.Color.foreground
+      font.pixelSize: Style.font.body
+    }
+
+    MouseArea {
+      id: tMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      enabled: tbtn.enabledAction
+      cursorShape: Qt.PointingHandCursor
+      onClicked: tbtn.triggered()
+    }
+  }
+}
