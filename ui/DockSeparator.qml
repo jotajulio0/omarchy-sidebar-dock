@@ -11,11 +11,13 @@ Item {
   property int iconSize: 38
   property bool shown: true
 
-  readonly property int crossLength: Math.max(18, Math.round(iconSize * 0.62))
+  readonly property int crossLength: Math.max(18, Math.round(iconSize * 0.58))
 
   visible: shown
   implicitWidth: shown ? (vertical ? crossLength : 7) : 0
   implicitHeight: shown ? (vertical ? 7 : crossLength) : 0
+  width: implicitWidth
+  height: implicitHeight
 
   Rectangle {
     anchors.centerIn: parent

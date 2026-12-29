@@ -91,7 +91,7 @@ PanelWindow {
   // triggers a Wayland layer-shell surface resize mid-interaction.
   readonly property int magnifyOverflow: magnifyCfg.enabled
     ? Math.ceil(iconSize * (magnifyCfg.scale - 1.0)) + 8 : 0
-  readonly property int popupRoom: Math.max(magnifyOverflow + Style.space(42), Style.space(220))
+  readonly property int popupRoom: Math.max(magnifyOverflow + Style.space(42), Style.space(260))
 
   // Background color inheriting Omarchy's live theme palette (dark & light).
   readonly property color islandColor: {
@@ -105,37 +105,69 @@ PanelWindow {
     return Util.alpha(Commons.Color.background, appearance.opacity)
   }
 
+  // Track extra width occupied by the focused window pill so magnification
+  // rest-centers stay accurate without polling or layout feedback loops.
+  TextMetrics {
+    id: pillMetrics
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    text: window.dock ? window.dock.activeToplevelTitle : ""
+  }
+
+  function pillExtraForItem(item) {
+    if (window.vertical || !window.appsCfg.showFocusedTitle || !item || !item.focused) return 0
+    var title = window.dock ? window.dock.focusedTitleFor(item) : ""
+    if (!title) return 0
+    var w = Math.min(window.appsCfg.focusedTitleMaxWidth, Math.ceil(pillMetrics.advanceWidth))
+    return Math.max(0, w + 18)
+  }
+
   // Pointer position along the dock axis for macOS-style magnification.
-  // Restricted to the search + apps zone so hovering Now Playing or Trash
-  // never scales adjacent app icons, and paused while a context menu is open.
+  // Restricted strictly to app icons (excluding Search, Now Playing, and Trash),
+  // and paused while a context menu is open.
   property real pointerCoord: -1
   property bool pointerActive: false
+  readonly property real magnifyZoneStart: window.searchCfg.enabled ? (baseSlot + itemSpacing) : 0
   readonly property real magnifyZoneEnd: {
-    var end = searchCfg.enabled ? (baseSlot + itemSpacing) : 0
-    var pCount = dock ? dock.pinnedModel.count : 0
-    var uCount = dock ? dock.unpinnedModel.count : 0
-    end += pCount * (baseSlot + itemSpacing)
+    var end = magnifyZoneStart
+    var pItems = dock ? dock.pinnedItems : []
+    var uItems = dock ? dock.unpinnedItems : []
+    for (var i = 0; i < pItems.length; i++) {
+      end += baseSlot + pillExtraForItem(pItems[i]) + itemSpacing
+    }
     if (showAppsSeparator) end += sepSpan + itemSpacing
-    end += uCount * (baseSlot + itemSpacing)
+    for (var j = 0; j < uItems.length; j++) {
+      end += baseSlot + pillExtraForItem(uItems[j]) + itemSpacing
+    }
     return end
   }
-  readonly property bool pointerInMagnifyZone: pointerCoord >= 0 && pointerCoord <= magnifyZoneEnd
+  readonly property bool pointerInMagnifyZone: pointerCoord >= magnifyZoneStart && pointerCoord <= magnifyZoneEnd
   readonly property real effectivePointer: (pointerActive && !dragging && !menuOpen && magnifyCfg.enabled && pointerInMagnifyZone)
     ? pointerCoord : -1
 
-  function restCenterSearch() {
-    return baseSlot / 2
-  }
   function restCenterPinned(idx) {
-    var start = searchCfg.enabled ? (baseSlot + itemSpacing) : 0
-    return start + idx * (baseSlot + itemSpacing) + baseSlot / 2
+    var pos = magnifyZoneStart
+    var pItems = dock ? dock.pinnedItems : []
+    for (var i = 0; i < idx && i < pItems.length; i++) {
+      pos += baseSlot + pillExtraForItem(pItems[i]) + itemSpacing
+    }
+    var selfExtra = idx < pItems.length ? pillExtraForItem(pItems[idx]) : 0
+    return pos + (baseSlot + selfExtra) / 2
   }
   function restCenterUnpinned(idx) {
-    var start = searchCfg.enabled ? (baseSlot + itemSpacing) : 0
-    var pCount = dock ? dock.pinnedModel.count : 0
-    start += pCount * (baseSlot + itemSpacing)
-    if (showAppsSeparator) start += sepSpan + itemSpacing
-    return start + idx * (baseSlot + itemSpacing) + baseSlot / 2
+    var pos = magnifyZoneStart
+    var pItems = dock ? dock.pinnedItems : []
+    var uItems = dock ? dock.unpinnedItems : []
+    for (var i = 0; i < pItems.length; i++) {
+      pos += baseSlot + pillExtraForItem(pItems[i]) + itemSpacing
+    }
+    if (showAppsSeparator) pos += sepSpan + itemSpacing
+    for (var j = 0; j < idx && j < uItems.length; j++) {
+      pos += baseSlot + pillExtraForItem(uItems[j]) + itemSpacing
+    }
+    var selfExtra = idx < uItems.length ? pillExtraForItem(uItems[idx]) : 0
+    return pos + (baseSlot + selfExtra) / 2
   }
   function scaleAt(restCenter) {
     return DockModel.magnifyScale(
@@ -294,7 +326,8 @@ PanelWindow {
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   exclusionMode: ExclusionMode.Normal
-  exclusiveZone: window.reservesSpace ? (window.islandThickness + window.edgeMargin) : 0
+  exclusiveZone: window.reservesSpace
+    ? (window.islandThickness + window.edgeMargin + window.appearance.windowGap) : 0
 
   anchors {
     top: window.position !== "bottom"
@@ -413,11 +446,13 @@ PanelWindow {
       id: islandContent
       anchors.centerIn: parent
       flow: window.vertical ? Grid.TopToBottom : Grid.LeftToRight
+      verticalItemAlignment: Grid.AlignVCenter
+      horizontalItemAlignment: Grid.AlignHCenter
       spacing: window.itemSpacing
       rows: window.vertical ? -1 : 1
       columns: window.vertical ? 1 : -1
 
-      // Search trigger.
+      // Search trigger (excluded from magnification).
       SearchButton {
         visible: window.searchCfg.enabled
         dock: window.dock
@@ -425,9 +460,7 @@ PanelWindow {
         vertical: window.vertical
         iconSize: window.iconSize
         baseSlot: window.baseSlot
-        popOrigin: window.popOrigin
         cornerRadius: window.islandRadius
-        targetScale: window.scaleAt(window.restCenterSearch())
         tooltipText: window.dock ? window.dock.tr("search.tooltip") : ""
       }
 
@@ -442,8 +475,12 @@ PanelWindow {
           iconSize: window.iconSize
           baseSlot: window.baseSlot
           popOrigin: window.popOrigin
+          dockRadius: window.islandRadius
           indicatorStyle: window.appsCfg.indicatorStyle
           indicatorColorMode: window.appsCfg.indicatorColor
+          showFocusedTitle: window.appsCfg.showFocusedTitle
+          focusedTitleMaxWidth: window.appsCfg.focusedTitleMaxWidth
+          multiWindowIndicator: window.appsCfg.multiWindowIndicator
           dragActive: window.dragging
           targetScale: window.scaleAt(window.restCenterPinned(index))
         }
@@ -467,8 +504,12 @@ PanelWindow {
           iconSize: window.iconSize
           baseSlot: window.baseSlot
           popOrigin: window.popOrigin
+          dockRadius: window.islandRadius
           indicatorStyle: window.appsCfg.indicatorStyle
           indicatorColorMode: window.appsCfg.indicatorColor
+          showFocusedTitle: window.appsCfg.showFocusedTitle
+          focusedTitleMaxWidth: window.appsCfg.focusedTitleMaxWidth
+          multiWindowIndicator: window.appsCfg.multiWindowIndicator
           dragActive: window.dragging
           targetScale: window.scaleAt(window.restCenterUnpinned(index))
         }
@@ -552,6 +593,31 @@ PanelWindow {
       x: contextMenu.contentLeftInset
       y: contextMenu.contentTopInset
       width: contextMenu.width - contextMenu.contentLeftInset - contextMenu.contentRightInset
+
+      // Multi-window switcher when the app has 2+ open windows.
+      Repeater {
+        model: (window.menuKind === "app" && window.menuAppItem && window.menuAppItem.windowCount > 1)
+          ? window.menuAppItem.windows : []
+        delegate: PopupMenuRow {
+          required property var modelData
+          readonly property string wsTag: modelData.minimized
+            ? (window.dock ? window.dock.tr("app.minimized") : "Minimized")
+            : (modelData.workspaceId >= 1 && window.dock
+              ? window.dock.tr("app.workspaceShort").arg(modelData.workspaceId) : "")
+          readonly property string baseTitle: modelData.title && modelData.title.length > 0
+            ? modelData.title : (window.dock && window.menuAppItem ? window.dock.nameForKey(window.menuAppItem.key) : "")
+          text: wsTag ? ("[" + wsTag + "] " + baseTitle.slice(0, 32)) : baseTitle.slice(0, 36)
+          checked: !!modelData.focused
+          onTriggered: {
+            if (window.dock) window.dock.bringForward(modelData)
+            window.closeMenu()
+          }
+        }
+      }
+
+      PanelSeparator {
+        visible: window.menuKind === "app" && !!window.menuAppItem && window.menuAppItem.windowCount > 1
+      }
 
       // App menu rows.
       PopupMenuRow {

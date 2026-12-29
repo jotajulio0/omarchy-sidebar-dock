@@ -1,9 +1,11 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import "../model/DockModel.js" as DockModel
 
 // One application slot in either the pinned or unpinned section of the dock.
-// Supports macOS-style magnification, running/focused indicators, launch pulse,
+// Supports macOS-style magnification, Sidebar-style focused window title pill,
+// lightweight multi-window indicators (dots / count badge), launch pulse,
 // tooltips, context menus, and drag-and-drop reordering/pinning.
 Item {
   id: root
@@ -19,26 +21,63 @@ Item {
   property int baseSlot: 42
   property real targetScale: 1.0
   property int popOrigin: Item.Bottom
+  property real dockRadius: 0
   property string indicatorStyle: "pill"
   property string indicatorColorMode: "accent"
+  property bool showFocusedTitle: true
+  property int focusedTitleMaxWidth: 130
+  property string multiWindowIndicator: "dots"
   property bool dragActive: false
 
   readonly property var itemData: dock ? dock.itemFor(key) : null
   readonly property bool running: !!itemData && itemData.running
   readonly property bool focused: !!itemData && itemData.focused
+  readonly property int windowCount: itemData ? itemData.windowCount : 0
   readonly property bool launching: !!dock && dock.isLaunching(key)
   readonly property string appName: dock ? dock.nameForKey(key) : key
+  readonly property string focusedTitle: dock && itemData ? dock.focusedTitleFor(itemData) : ""
   readonly property bool hovered: mouse.containsMouse && !dragActive
 
-  property real displayScale: dragActive ? 1.0 : targetScale
+  readonly property bool titlePillActive: !vertical
+    && showFocusedTitle
+    && focused
+    && focusedTitle.length > 0
+    && !dragActive
+
+  readonly property real measuredTitleWidth: titlePillActive
+    ? Math.min(focusedTitleMaxWidth, Math.ceil(titleMetrics.advanceWidth))
+    : 0
+  readonly property real pillExtraWidth: titlePillActive
+    ? Math.max(0, measuredTitleWidth + 18)
+    : 0
+
+  // Keep icons unscaled when expanded as a focused-title pill so text never distorts.
+  property real displayScale: (dragActive || titlePillActive) ? 1.0 : targetScale
   Behavior on displayScale {
     enabled: !Style.reduceMotion && !root.dragActive
     NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
   }
 
-  readonly property real extraAxis: (displayScale - 1.0) * iconSize * 0.52
-  readonly property real slotWidth: vertical ? baseSlot : baseSlot + extraAxis
-  readonly property real slotHeight: vertical ? baseSlot + extraAxis : baseSlot
+  property real displayedPillExtra: pillExtraWidth
+  Behavior on displayedPillExtra {
+    enabled: !Style.reduceMotion && !root.dragActive
+    NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+  }
+
+  readonly property real extraMagnifyAxis: (displayScale - 1.0) * iconSize * 0.52
+  readonly property real slotWidth: vertical ? baseSlot : baseSlot + extraMagnifyAxis + displayedPillExtra
+  readonly property real slotHeight: vertical ? baseSlot + extraMagnifyAxis : baseSlot
+
+  readonly property int dotCount: (windowCount > 1 && (multiWindowIndicator === "dots" || multiWindowIndicator === "both"))
+    ? DockModel.multiWindowDotCount(windowCount)
+    : (running ? 1 : 0)
+  readonly property bool showBadge: windowCount > 1
+    && (multiWindowIndicator === "badge" || multiWindowIndicator === "both")
+  readonly property string tooltipLabel: {
+    if (!dock) return appName
+    if (windowCount <= 1) return appName
+    return dock.trn("app.windowsTooltip", windowCount).arg(appName).arg(Commons.I18n.formatNumber(windowCount))
+  }
 
   property point _pressPoint
   property bool _dragged: false
@@ -49,14 +88,44 @@ Item {
   readonly property color indicatorColor: indicatorColorMode === "foreground"
     ? Commons.Color.foreground : Commons.Color.accent
 
+  TextMetrics {
+    id: titleMetrics
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    text: root.focusedTitle
+  }
+
   implicitWidth: slotWidth
   implicitHeight: slotHeight
   z: _isLifted ? 20 : (hovered ? 4 : Math.round((displayScale - 1.0) * 10))
 
+  // Focused window pill backdrop (Sidebar style).
+  Rectangle {
+    id: pillBg
+    visible: root.displayedPillExtra > 1
+    anchors.fill: parent
+    anchors.topMargin: 1
+    anchors.bottomMargin: 1
+    radius: root.dockRadius > 0
+      ? Math.min(Math.round(height * 0.34), Math.max(4, root.dockRadius - 2))
+      : 0
+    color: Util.alpha(Commons.Color.accent, root.hovered ? 0.24 : 0.18)
+    border.width: 1
+    border.color: Util.alpha(Commons.Color.accent, 0.36)
+    opacity: root.titlePillActive ? 1.0 : 0.0
+
+    Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+    Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+  }
+
   // App icon with magnification transform anchored at the dock edge.
   Item {
     id: iconWrap
-    anchors.centerIn: parent
+    x: root.titlePillActive
+      ? 6
+      : Math.round((root.width - width) / 2)
+    y: Math.round((root.height - height) / 2)
     width: root.iconSize
     height: root.iconSize
     scale: root._isLifted ? 1.12 : root.displayScale
@@ -73,22 +142,60 @@ Item {
       decodeSize: Math.round(root.iconSize * 2)
       source: root.dock ? root.dock.iconForKey(root.key) : ""
     }
+
+    // Lightweight multi-window count badge (pure Rectangle, zero GPU overhead).
+    Rectangle {
+      visible: root.showBadge
+      anchors.top: parent.top
+      anchors.right: parent.right
+      anchors.topMargin: -3
+      anchors.rightMargin: -4
+      width: Math.max(14, badgeText.implicitWidth + 6)
+      height: 14
+      radius: 7
+      color: Commons.Color.accent
+      border.width: 1
+      border.color: Commons.Color.background
+
+      PlainText {
+        id: badgeText
+        anchors.centerIn: parent
+        text: root.windowCount > 9 ? "9+" : String(root.windowCount)
+        color: Commons.Color.background
+        font.pixelSize: Math.max(8, Style.font.caption - 2)
+        font.bold: true
+      }
+    }
   }
 
-  // Running / focused indicator placed cleanly inside the island edge.
-  Rectangle {
-    id: indicator
-    visible: root.running
-    color: root.focused ? root.indicatorColor : Util.alpha(Commons.Color.foreground, 0.72)
+  // Focused window title text inside expanded pill.
+  PlainText {
+    id: titleLabel
+    visible: root.titlePillActive && root.displayedPillExtra > 12
+    anchors.verticalCenter: parent.verticalCenter
+    anchors.left: iconWrap.right
+    anchors.leftMargin: 7
+    anchors.right: parent.right
+    anchors.rightMargin: 9
+    elide: Text.ElideRight
+    maximumLineCount: 1
+    text: root.focusedTitle
+    color: Commons.Color.foreground
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    opacity: root.titlePillActive ? 1.0 : 0.0
 
-    readonly property bool pillShape: root.indicatorStyle === "pill" && root.focused
-    width: root.vertical
-      ? (pillShape ? 3 : 4)
-      : (pillShape ? Math.max(12, Math.round(root.iconSize * 0.36)) : 4)
-    height: root.vertical
-      ? (pillShape ? Math.max(12, Math.round(root.iconSize * 0.36)) : 4)
-      : (pillShape ? 3 : 4)
-    radius: Math.min(width, height) / 2
+    Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+  }
+
+  // Running / focused / multi-window dot indicators.
+  Grid {
+    id: indicatorRow
+    visible: root.dotCount > 0 && !root.titlePillActive
+    spacing: 3
+    flow: root.vertical ? Grid.TopToBottom : Grid.LeftToRight
+    rows: root.vertical ? -1 : 1
+    columns: root.vertical ? 1 : -1
 
     x: root.vertical
       ? (root.dockWindow && root.dockWindow.position === "right" ? root.width - width + 2 : -2)
@@ -97,9 +204,30 @@ Item {
       ? Math.round((root.height - height) / 2)
       : (root.dockWindow && root.dockWindow.position === "top" ? -2 : root.height - height + 2)
 
-    Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-    Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-    Behavior on color { ColorAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+    Repeater {
+      model: root.dotCount
+      delegate: Rectangle {
+        required property int index
+        readonly property bool isLead: index === 0
+        readonly property bool pillShape: isLead && root.indicatorStyle === "pill" && root.focused
+
+        color: (isLead && root.focused)
+          ? root.indicatorColor
+          : Util.alpha(Commons.Color.foreground, isLead ? 0.72 : 0.50)
+
+        width: root.vertical
+          ? (pillShape ? 3 : 4)
+          : (pillShape ? (root.dotCount > 1 ? 8 : Math.max(12, Math.round(root.iconSize * 0.36))) : 4)
+        height: root.vertical
+          ? (pillShape ? (root.dotCount > 1 ? 8 : Math.max(12, Math.round(root.iconSize * 0.36))) : 4)
+          : (pillShape ? 3 : 4)
+        radius: Math.min(width, height) / 2
+
+        Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      }
+    }
   }
 
   SequentialAnimation {
@@ -117,7 +245,7 @@ Item {
     cursorShape: root._isLifted ? Qt.ClosedHandCursor : Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
 
-    onEntered: if (root.dockWindow && !root.dragActive) root.dockWindow.showTooltip(root, root.appName)
+    onEntered: if (root.dockWindow && !root.dragActive) root.dockWindow.showTooltip(root, root.tooltipLabel)
     onExited: if (root.dockWindow) root.dockWindow.hideTooltip(root)
 
     onPressed: function(event) {
