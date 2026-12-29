@@ -190,8 +190,21 @@ Item {
     return key ? DesktopEntries.byId(key) : null
   }
 
-  function focusedTitleFor(item) {
+  function isMediaAppPlaying(item, nowPlayingVisible) {
+    if (!item || !nowPlayingVisible) return false
+    var mediaState = {
+      isPlaying: mediaController.isPlaying,
+      hasMedia: mediaController.hasMedia,
+      desktopEntry: mediaController.desktopEntry,
+      identity: mediaController.identity,
+      title: mediaController.title
+    }
+    return DockModel.isActiveMediaApp(item, nameForKey(item.key), mediaState, nowPlayingVisible)
+  }
+
+  function focusedTitleFor(item, nowPlayingVisible) {
     if (!item || !item.focused) return ""
+    if (isMediaAppPlaying(item, nowPlayingVisible)) return ""
     if (root.activeToplevelTitle.length > 0) return root.activeToplevelTitle
     return item.focusedTitle || ""
   }

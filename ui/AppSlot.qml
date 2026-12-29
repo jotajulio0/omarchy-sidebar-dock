@@ -27,16 +27,37 @@ Item {
   property bool showFocusedTitle: true
   property int focusedTitleMaxWidth: 130
   property string multiWindowIndicator: "dots"
+  property bool nowPlayingVisible: false
   property bool dragActive: false
 
   readonly property var itemData: dock ? dock.itemFor(key) : null
   readonly property bool running: !!itemData && itemData.running
   readonly property bool focused: !!itemData && itemData.focused
   readonly property int windowCount: itemData ? itemData.windowCount : 0
+  readonly property int focusedIndex: itemData ? itemData.focusedIndex : -1
+  readonly property string focusedAddress: itemData ? itemData.focusedAddress : ""
+  readonly property int activeDotIdx: focused ? DockModel.activeDotIndex(focusedIndex, windowCount) : -1
   readonly property bool launching: !!dock && dock.isLaunching(key)
   readonly property string appName: dock ? dock.nameForKey(key) : key
-  readonly property string focusedTitle: dock && itemData ? dock.focusedTitleFor(itemData) : ""
+  readonly property string focusedTitle: dock && itemData ? dock.focusedTitleFor(itemData, nowPlayingVisible) : ""
   readonly property bool hovered: mouse.containsMouse && !dragActive
+
+  // Tracks window-to-window focus switches strictly within this app when it
+  // has 2+ open windows, triggering a subtle one-shot pill animation.
+  property string _lastFocusedAddr: ""
+  property bool _wasFocused: false
+
+  onFocusedChanged: {
+    _wasFocused = focused
+    _lastFocusedAddr = focusedAddress
+  }
+  onFocusedAddressChanged: {
+    if (focused && _wasFocused && windowCount >= 2 && focusedAddress !== "" && focusedAddress !== _lastFocusedAddr && !Style.reduceMotion) {
+      focusSwitchAnim.restart()
+    }
+    _wasFocused = focused
+    _lastFocusedAddr = focusedAddress
+  }
 
   readonly property bool titlePillActive: !vertical
     && showFocusedTitle
@@ -189,9 +210,11 @@ Item {
   }
 
   // Running / focused / multi-window dot indicators.
+  // Stays visible on focused title pills when 2+ windows are open so the
+  // user can see which window slot is active.
   Grid {
     id: indicatorRow
-    visible: root.dotCount > 0 && !root.titlePillActive
+    visible: root.dotCount > 0 && (!root.titlePillActive || root.windowCount >= 2)
     spacing: 3
     flow: root.vertical ? Grid.TopToBottom : Grid.LeftToRight
     rows: root.vertical ? -1 : 1
@@ -204,28 +227,36 @@ Item {
       ? Math.round((root.height - height) / 2)
       : (root.dockWindow && root.dockWindow.position === "top" ? -2 : root.height - height + 2)
 
+    SequentialAnimation {
+      id: focusSwitchAnim
+      NumberAnimation { target: indicatorRow; property: "scale"; to: 1.38; duration: Style.duration(90); easing.type: Easing.OutCubic }
+      NumberAnimation { target: indicatorRow; property: "scale"; to: 1.0; duration: Style.duration(130); easing.type: Easing.OutCubic }
+    }
+
     Repeater {
       model: root.dotCount
       delegate: Rectangle {
         required property int index
-        readonly property bool isLead: index === 0
-        readonly property bool pillShape: isLead && root.indicatorStyle === "pill" && root.focused
+        readonly property bool isActiveDot: root.focused
+          ? (root.activeDotIdx >= 0 ? index === root.activeDotIdx : index === 0)
+          : (index === 0)
+        readonly property bool pillShape: isActiveDot && root.indicatorStyle === "pill" && root.focused
 
-        color: (isLead && root.focused)
+        color: (isActiveDot && root.focused)
           ? root.indicatorColor
-          : Util.alpha(Commons.Color.foreground, isLead ? 0.72 : 0.50)
+          : Util.alpha(Commons.Color.foreground, isActiveDot ? 0.72 : 0.45)
 
         width: root.vertical
           ? (pillShape ? 3 : 4)
-          : (pillShape ? (root.dotCount > 1 ? 8 : Math.max(12, Math.round(root.iconSize * 0.36))) : 4)
+          : (pillShape ? (root.dotCount > 1 ? 10 : Math.max(12, Math.round(root.iconSize * 0.36))) : 4)
         height: root.vertical
-          ? (pillShape ? (root.dotCount > 1 ? 8 : Math.max(12, Math.round(root.iconSize * 0.36))) : 4)
+          ? (pillShape ? (root.dotCount > 1 ? 10 : Math.max(12, Math.round(root.iconSize * 0.36))) : 4)
           : (pillShape ? 3 : 4)
         radius: Math.min(width, height) / 2
 
-        Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+        Behavior on width { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
       }
     }
   }

@@ -117,7 +117,7 @@ PanelWindow {
 
   function pillExtraForItem(item) {
     if (window.vertical || !window.appsCfg.showFocusedTitle || !item || !item.focused) return 0
-    var title = window.dock ? window.dock.focusedTitleFor(item) : ""
+    var title = window.dock ? window.dock.focusedTitleFor(item, window.showMediaCard) : ""
     if (!title) return 0
     var w = Math.min(window.appsCfg.focusedTitleMaxWidth, Math.ceil(pillMetrics.advanceWidth))
     return Math.max(0, w + 18)
@@ -481,6 +481,7 @@ PanelWindow {
           showFocusedTitle: window.appsCfg.showFocusedTitle
           focusedTitleMaxWidth: window.appsCfg.focusedTitleMaxWidth
           multiWindowIndicator: window.appsCfg.multiWindowIndicator
+          nowPlayingVisible: window.showMediaCard
           dragActive: window.dragging
           targetScale: window.scaleAt(window.restCenterPinned(index))
         }
@@ -510,6 +511,7 @@ PanelWindow {
           showFocusedTitle: window.appsCfg.showFocusedTitle
           focusedTitleMaxWidth: window.appsCfg.focusedTitleMaxWidth
           multiWindowIndicator: window.appsCfg.multiWindowIndicator
+          nowPlayingVisible: window.showMediaCard
           dragActive: window.dragging
           targetScale: window.scaleAt(window.restCenterUnpinned(index))
         }
