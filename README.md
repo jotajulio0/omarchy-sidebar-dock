@@ -4,6 +4,8 @@ A lightweight, customizable, floating-island dock plugin for [Omarchy](https://o
 
 Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero extra background daemons, zero polling timers, instant live theme inheritance, and minimal RAM footprint.
 
+![Omarchy Sidebar Dock preview](preview.png)
+
 ## Features
 
 - **Live Omarchy theme inheritance** — automatically follows `colors.toml`, `shell.toml`, dark/light modes, font family/scale, animations toggle, Hyprland blur (`omarchy-dock` layer namespace), and Hyprland `decoration:rounding` (`border-radius`) without hardcoded colors.
