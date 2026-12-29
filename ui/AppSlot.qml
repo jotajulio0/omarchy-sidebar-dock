@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
-import "../model/DockModel.js" as DockModel
 
 // One application slot in either the pinned or unpinned section of the dock.
 // Supports macOS-style magnification, running/focused indicators, launch pulse,
@@ -91,16 +90,12 @@ Item {
       : (pillShape ? 3 : 4)
     radius: Math.min(width, height) / 2
 
-    anchors.horizontalCenter: root.vertical ? undefined : parent.horizontalCenter
-    anchors.verticalCenter: root.vertical ? parent.verticalCenter : undefined
-    anchors.bottom: (!root.vertical && root.dockWindow && root.dockWindow.position === "bottom") ? parent.bottom : undefined
-    anchors.top: (!root.vertical && root.dockWindow && root.dockWindow.position === "top") ? parent.top : undefined
-    anchors.left: (root.vertical && root.dockWindow && root.dockWindow.position === "left") ? parent.left : undefined
-    anchors.right: (root.vertical && root.dockWindow && root.dockWindow.position === "right") ? parent.right : undefined
-    anchors.bottomMargin: -2
-    anchors.topMargin: -2
-    anchors.leftMargin: -2
-    anchors.rightMargin: -2
+    x: root.vertical
+      ? (root.dockWindow && root.dockWindow.position === "right" ? root.width - width + 2 : -2)
+      : Math.round((root.width - width) / 2)
+    y: root.vertical
+      ? Math.round((root.height - height) / 2)
+      : (root.dockWindow && root.dockWindow.position === "top" ? -2 : root.height - height + 2)
 
     Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
     Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }

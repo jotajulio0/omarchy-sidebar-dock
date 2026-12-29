@@ -83,7 +83,7 @@ QtObject {
       }
     }
     if (!loaded) {
-      var currentRaw = String(configFile.text() || "").trim()
+      var currentRaw = String(_configFile.text() || "").trim()
       if (!currentRaw) {
         data = ConfigModel.normalizeConfig({}, _fallbackPins)
         loaded = true
@@ -100,21 +100,21 @@ QtObject {
     var serialized = JSON.stringify(nextConfig, null, 2)
     _lastSavedJson = serialized
     _pendingJson = serialized
-    if (!saveProc.running) flushSave()
+    if (!_saveProc.running) flushSave()
   }
 
   function flushSave() {
-    if (saveProc.running || !_pendingJson) return
+    if (_saveProc.running || !_pendingJson) return
     var payload = _pendingJson
     _pendingJson = ""
-    saveProc.command = [
+    _saveProc.command = [
       "bash", "-c",
       'dir=$(dirname "$1") && mkdir -p "$dir" && tmp=$(mktemp "$1.XXXXXX") && printf "%s\n" "$2" > "$tmp" && mv -f "$tmp" "$1"',
       "save",
       root.configPath,
       payload
     ]
-    saveProc.running = true
+    _saveProc.running = true
   }
 
   function setValue(dottedPath, value) {
@@ -130,7 +130,7 @@ QtObject {
   }
 
   property FileView configFile: FileView {
-    id: configFile
+    id: _configFile
     path: root.configPath
     watchChanges: true
     preload: true
@@ -157,7 +157,7 @@ QtObject {
   }
 
   property Process saveProc: Process {
-    id: saveProc
+    id: _saveProc
     onExited: function(exitCode) {
       if (exitCode !== 0) {
         console.warn("sidebar-dock: failed to save config (exit " + exitCode + ")")

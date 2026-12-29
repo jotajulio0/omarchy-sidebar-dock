@@ -1,10 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
-import "model/ConfigModel.js" as ConfigModel
 import "model/DockModel.js" as DockModel
 import "ui"
 
@@ -20,8 +18,8 @@ Item {
   property alias dockConfig: dockConfig
   property alias media: mediaController
   property alias trash: trashController
-  property alias pinnedModel: pinnedModel
-  property alias unpinnedModel: unpinnedModel
+  property alias pinnedModel: _pinnedModel
+  property alias unpinnedModel: _unpinnedModel
 
   // Lazy-loaded settings window state (0 scene-graph memory when closed).
   property bool settingsOpen: false
@@ -44,8 +42,8 @@ Item {
   MediaController { id: mediaController }
   TrashController { id: trashController }
 
-  ListModel { id: pinnedModel }
-  ListModel { id: unpinnedModel }
+  ListModel { id: _pinnedModel }
+  ListModel { id: _unpinnedModel }
 
   // Terminal and web-app desktop entries used for accurate window-to-app matching.
   readonly property var terminalEntries: {
@@ -144,11 +142,11 @@ Item {
   }
 
   onPinnedItemsChanged: {
-    syncListModel(pinnedModel, pinnedItems)
+    syncListModel(_pinnedModel, pinnedItems)
     settleLaunches()
   }
   onUnpinnedItemsChanged: {
-    syncListModel(unpinnedModel, unpinnedItems)
+    syncListModel(_unpinnedModel, unpinnedItems)
     settleLaunches()
   }
 
@@ -484,7 +482,7 @@ Item {
   }
 
   Component.onCompleted: {
-    syncListModel(pinnedModel, pinnedItems)
-    syncListModel(unpinnedModel, unpinnedItems)
+    syncListModel(_pinnedModel, pinnedItems)
+    syncListModel(_unpinnedModel, unpinnedItems)
   }
 }
