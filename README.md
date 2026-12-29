@@ -4,7 +4,7 @@ A lightweight, customizable, floating-island dock plugin for [Omarchy](https://o
 
 Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero extra background daemons, zero polling timers, instant live theme inheritance, and minimal RAM footprint.
 
-![Omarchy Sidebar Dock preview](preview.png)
+![Omarchy Sidebar Dock preview](preview.png?raw=1)
 
 ## Features
 
