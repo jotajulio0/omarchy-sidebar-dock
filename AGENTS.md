@@ -23,12 +23,12 @@ model/
 ui/
   DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), constant popupRoom, exclusiveZone + windowGap in always mode, centered dividers, right-click window switcher, tooltip
   SearchButton.qml       App search trigger (excluded from magnification)
-  AppSlot.qml            App icon slot with magnification, focused window title pill, multi-window dots/badge, launch pulse, drag-and-drop
+  AppSlot.qml            App icon slot with magnification, media-aware focused title pill, animated multi-window dots/badge, launch pulse, drag-and-drop
   AppIcon.qml            Async mipmapped icon loader with bounded decodeSize and crossfade on theme change
   DockSeparator.qml      Orientation-aware centered divider bar
   NowPlayingCard.qml     Horizontal/vertical MPRIS media card with album art, marquee title, transport controls
   TrashSlot.qml          Omarchy-themed vector Trash icon (no magnification), full/empty animated lid, 2-step empty confirmation
-  AppSearchPopup.qml     Lazy-loaded overlay PanelWindow for quick app search (when search.action === "popup")
+  AppSearchPopup.qml     Lazy-loaded centered Raycast-inspired search overlay PanelWindow (Ctrl+P pins)
   SettingsWindow.qml     Lazy-loaded settings panel with Omarchy-styled scrollbar and rounded dropdowns
   PlainText.qml          Text wrapper enforcing textFormat: Text.PlainText
 
