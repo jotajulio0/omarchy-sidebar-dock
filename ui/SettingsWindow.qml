@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -125,20 +126,40 @@ PanelWindow {
 
       PanelSeparator { foreground: Commons.Color.popups.text }
 
-      // Scrollable controls.
+      // Scrollable controls with Omarchy-styled vertical scrollbar.
       Flickable {
         id: scroll
         width: parent.width
         height: parent.height - headerCol.implicitHeight - footerRow.height - Style.spacing.md * 4 - 2
         contentWidth: width
         contentHeight: form.implicitHeight + Style.spacing.sm
+        boundsBehavior: Flickable.StopAtBounds
         clip: true
 
         WheelScroll { flickable: scroll }
 
+        ScrollBar.vertical: ScrollBar {
+          id: settingsScrollBar
+          policy: ScrollBar.AsNeeded
+          width: 6
+          padding: 1
+          background: Item {}
+          contentItem: Rectangle {
+            implicitWidth: 4
+            radius: Style.cornerRadius > 0 ? 2 : 0
+            color: Util.alpha(
+              Commons.Color.popups.text,
+              settingsScrollBar.pressed ? 0.55 : (settingsScrollBar.hovered ? 0.38 : 0.22)
+            )
+            opacity: settingsScrollBar.size < 1.0 ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+          }
+        }
+
         Column {
           id: form
-          width: scroll.width - Style.spacing.xs
+          width: scroll.width - (scroll.contentHeight > scroll.height ? 12 : 0)
           spacing: Style.spacing.md
 
           // APPEARANCE
@@ -205,6 +226,17 @@ PanelWindow {
             integer: true
             value: win.cfg ? win.cfg.appearance.edgeMargin : 8
             onValueEdited: function(v) { win.setVal("appearance.edgeMargin", Math.round(v)) }
+          }
+
+          SliderRow {
+            label: win.tr("settings.appearance.windowGap")
+            displayValue: (win.cfg ? win.cfg.appearance.windowGap : 6) + "px"
+            minimum: 0
+            maximum: 24
+            step: 1
+            integer: true
+            value: win.cfg ? win.cfg.appearance.windowGap : 6
+            onValueEdited: function(v) { win.setVal("appearance.windowGap", Math.round(v)) }
           }
 
           SliderRow {
@@ -337,6 +369,35 @@ PanelWindow {
               { value: "foreground", label: win.tr("settings.apps.indicatorColor.foreground") }
             ]
             onSelected: function(v) { win.setVal("apps.indicatorColor", v) }
+          }
+
+          ToggleRow {
+            label: win.tr("settings.apps.showFocusedTitle")
+            checked: win.cfg ? win.cfg.apps.showFocusedTitle : true
+            onToggled: win.setVal("apps.showFocusedTitle", !(win.cfg && win.cfg.apps.showFocusedTitle))
+          }
+
+          SliderRow {
+            label: win.tr("settings.apps.focusedTitleMaxWidth")
+            displayValue: (win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130) + "px"
+            minimum: 80
+            maximum: 220
+            step: 10
+            integer: true
+            value: win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130
+            onValueEdited: function(v) { win.setVal("apps.focusedTitleMaxWidth", Math.round(v)) }
+          }
+
+          DropdownRow {
+            label: win.tr("settings.apps.multiWindowIndicator")
+            value: win.cfg ? win.cfg.apps.multiWindowIndicator : "dots"
+            options: [
+              { value: "dots", label: win.tr("settings.apps.multiWindowIndicator.dots") },
+              { value: "badge", label: win.tr("settings.apps.multiWindowIndicator.badge") },
+              { value: "both", label: win.tr("settings.apps.multiWindowIndicator.both") },
+              { value: "off", label: win.tr("settings.apps.multiWindowIndicator.off") }
+            ]
+            onSelected: function(v) { win.setVal("apps.multiWindowIndicator", v) }
           }
 
           PanelSeparator { foreground: Commons.Color.popups.text }
@@ -474,15 +535,187 @@ PanelWindow {
       font.pixelSize: Style.font.body
     }
 
-    Dropdown {
+    ThemedDropdown {
       id: drop
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       width: Math.min(Style.space(230), Math.round(form.width * 0.48))
-      showLabel: false
       value: dRow.value
       options: dRow.options
       onChanged: function(v) { dRow.selected(v) }
+    }
+  }
+
+  // Omarchy-styled dropdown whose popup rows inherit Style.cornerRadius so
+  // hover/selection highlights match rounded system themes cleanly.
+  component ThemedDropdown: Item {
+    id: dd
+
+    property string value: ""
+    property var options: []
+    property color foreground: Commons.Color.popups.text
+    property color background: Commons.Color.popups.background
+    property color accent: Commons.Color.accent
+    property int rowHeight: Style.spacing.controlHeight
+    property int popupRowHeight: Style.spacing.popupRowHeight
+    readonly property int rowRadius: Style.cornerRadius > 0
+      ? Math.max(4, Math.min(Style.cornerRadius - 3, Math.round(popupRowHeight * 0.35)))
+      : 0
+
+    signal changed(string value)
+
+    function optionValue(o) { return (o && typeof o === "object") ? String(o.value) : String(o) }
+    function optionLabel(o) { return (o && typeof o === "object") ? String(o.label) : String(o) }
+    function currentLabel() {
+      for (var i = 0; i < options.length; i++) {
+        if (optionValue(options[i]) === value) return optionLabel(options[i])
+      }
+      return value
+    }
+
+    implicitWidth: Style.spacing.dropdownWidth
+    implicitHeight: rowHeight
+
+    BorderSurface {
+      id: trigger
+      anchors.fill: parent
+      radius: Style.cornerRadius
+      color: Style.controlFill(trigger.activeFocus, triggerHover.hovered, dd.foreground, dd.accent)
+      borderSpec: Border.controlSpec(trigger.activeFocus ? "focus" : (triggerHover.hovered ? "hover-cursor" : "normal"), dd.foreground, dd.accent)
+      activeFocusOnTab: true
+
+      HoverHandler { id: triggerHover }
+
+      PlainText {
+        anchors.left: parent.left
+        anchors.right: chevron.left
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: trigger.borderLeft + Style.spacing.controlPaddingX
+        anchors.rightMargin: Style.spacing.sm
+        text: dd.currentLabel()
+        color: dd.foreground
+        elide: Text.ElideRight
+      }
+
+      PlainText {
+        id: chevron
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.rightMargin: trigger.borderRight + Style.spacing.controlGap
+        text: "󰅀"
+        color: Qt.darker(dd.foreground, 1.2)
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          trigger.forceActiveFocus()
+          menuPopup.opened ? menuPopup.close() : menuPopup.open()
+        }
+      }
+
+      Popup {
+        id: menuPopup
+        x: 0
+        y: trigger.height + Style.spacing.xxs
+        width: trigger.width
+        closePolicy: Popup.CloseOnPressOutsideParent | Popup.CloseOnEscape
+        padding: Style.spacing.xs
+        focus: true
+        implicitHeight: Math.min(
+          dd.options.length * dd.popupRowHeight + Math.max(0, dd.options.length - 1) * 2,
+          dd.popupRowHeight * 8 + 14
+        ) + topPadding + bottomPadding
+
+        background: BorderSurface {
+          color: dd.background
+          radius: Style.cornerRadius
+          borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
+        }
+
+        onOpened: {
+          optList.currentIndex = Math.max(0, optList.indexOfValue(dd.value))
+          optList.forceActiveFocus()
+        }
+
+        contentItem: ListView {
+          id: optList
+          spacing: 2
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          model: dd.options
+          currentIndex: -1
+
+          WheelScroll { flickable: optList; stepHeight: dd.popupRowHeight }
+
+          Keys.priority: Keys.BeforeItem
+          Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape) { menuPopup.close(); event.accepted = true }
+            else if (event.key === Qt.Key_Down || event.text === "j") {
+              optList.currentIndex = Math.min(dd.options.length - 1, optList.currentIndex + 1)
+              event.accepted = true
+            } else if (event.key === Qt.Key_Up || event.text === "k") {
+              optList.currentIndex = Math.max(0, optList.currentIndex - 1)
+              event.accepted = true
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+              optList.selectCurrent()
+              event.accepted = true
+            }
+          }
+
+          function indexOfValue(v) {
+            for (var i = 0; i < dd.options.length; i++) {
+              if (dd.optionValue(dd.options[i]) === v) return i
+            }
+            return -1
+          }
+
+          function selectCurrent() {
+            if (currentIndex < 0 || currentIndex >= dd.options.length) return
+            var v = dd.optionValue(dd.options[currentIndex])
+            dd.value = v
+            dd.changed(v)
+            menuPopup.close()
+          }
+
+          delegate: Rectangle {
+            id: optRow
+            required property var modelData
+            required property int index
+            width: optList.width
+            height: dd.popupRowHeight
+            radius: dd.rowRadius
+            color: index === optList.currentIndex
+              ? Style.hoverFillFor(dd.foreground, dd.accent)
+              : "transparent"
+
+            PlainText {
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.spacing.controlPaddingX
+              anchors.rightMargin: Style.spacing.controlPaddingX
+              text: dd.optionLabel(optRow.modelData)
+              color: optRow.index === optList.currentIndex
+                ? Style.hoverStateColor(dd.foreground, dd.accent)
+                : dd.foreground
+              elide: Text.ElideRight
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onEntered: optList.currentIndex = optRow.index
+              onClicked: {
+                optList.currentIndex = optRow.index
+                optList.selectCurrent()
+              }
+            }
+          }
+        }
+      }
     }
   }
 
