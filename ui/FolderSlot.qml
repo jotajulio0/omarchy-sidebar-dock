@@ -80,13 +80,11 @@ Item {
     transformOrigin: root.popOrigin
     opacity: root._isLifted ? 0.85 : 1.0
     radius: root.dockRadius > 0
-      ? Math.min(Math.round(width * 0.28), Math.max(4, root.dockRadius - 1))
+      ? Math.min(Math.round(height * 0.34), Math.max(4, root.dockRadius - 2))
       : 0
-    color: Util.alpha(Commons.Color.foreground, root.isOpen ? 0.20 : (root.hovered ? 0.16 : 0.11))
+    color: Util.alpha(Commons.Color.accent, (root.isOpen || root.hovered) ? 0.24 : 0.18)
     border.width: 1
-    border.color: root.isOpen
-      ? Util.alpha(Commons.Color.accent, 0.55)
-      : Util.alpha(Commons.Color.foreground, 0.22)
+    border.color: Util.alpha(Commons.Color.accent, root.isOpen ? 0.55 : 0.36)
 
     Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     Behavior on border.color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }

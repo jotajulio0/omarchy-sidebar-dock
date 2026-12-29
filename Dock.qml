@@ -222,7 +222,7 @@ Item {
   }
 
   function focusedTitleFor(item, nowPlayingVisible) {
-    if (!item || !item.focused) return ""
+    if (!item || item.isFolder || !item.focused) return ""
     if (isMediaAppPlaying(item, nowPlayingVisible)) return ""
     if (root.activeToplevelTitle.length > 0) return root.activeToplevelTitle
     return item.focusedTitle || ""

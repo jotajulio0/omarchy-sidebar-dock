@@ -156,7 +156,7 @@ PanelWindow {
   }
 
   function pillExtraForItem(item) {
-    if (window.vertical || !window.appsCfg.showFocusedTitle || !item || !item.focused) return 0
+    if (window.vertical || !window.appsCfg.showFocusedTitle || !item || item.isFolder || !item.focused) return 0
     var title = window.dock ? window.dock.focusedTitleFor(item, window.showMediaCard) : ""
     if (!title) return 0
     var w = Math.min(window.appsCfg.focusedTitleMaxWidth, Math.ceil(pillMetrics.advanceWidth))
