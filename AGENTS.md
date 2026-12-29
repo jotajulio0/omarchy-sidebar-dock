@@ -21,15 +21,15 @@ model/
   MediaModel.js          Pure MPRIS player ranking, proxy deprioritization, safe formatTrackLine()
 
 ui/
-  DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), constant popupRoom, exclusiveZone in always mode, auto-hide, context menus, tooltip
-  SearchButton.qml       App search trigger participating in magnification
-  AppSlot.qml            App icon slot with magnification, running/focused indicator, launch pulse, drag-and-drop
+  DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), constant popupRoom, exclusiveZone + windowGap in always mode, centered dividers, right-click window switcher, tooltip
+  SearchButton.qml       App search trigger (excluded from magnification)
+  AppSlot.qml            App icon slot with magnification, focused window title pill, multi-window dots/badge, launch pulse, drag-and-drop
   AppIcon.qml            Async mipmapped icon loader with bounded decodeSize and crossfade on theme change
-  DockSeparator.qml      Orientation-aware divider bar
+  DockSeparator.qml      Orientation-aware centered divider bar
   NowPlayingCard.qml     Horizontal/vertical MPRIS media card with album art, marquee title, transport controls
   TrashSlot.qml          Omarchy-themed vector Trash icon (no magnification), full/empty animated lid, 2-step empty confirmation
   AppSearchPopup.qml     Lazy-loaded overlay PanelWindow for quick app search (when search.action === "popup")
-  SettingsWindow.qml     Lazy-loaded settings panel built with qs.Ui controls
+  SettingsWindow.qml     Lazy-loaded settings panel with Omarchy-styled scrollbar and rounded dropdowns
   PlainText.qml          Text wrapper enforcing textFormat: Text.PlainText
 
 i18n/en.json             Translation catalog loaded by Commons.Translations
@@ -53,7 +53,9 @@ scripts/
 6. **Memory efficiency & surface stability.**
    - Keep `SettingsWindow.qml` and `AppSearchPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s.
    - Keep `DockWindow.qml`'s `popupRoom` constant so opening menus never resizes the layer-shell surface mid-click.
-   - Reserve `exclusiveZone` only when `visibility === "always"`.
+   - Reserve `exclusiveZone` (including `appearance.windowGap`) only when `visibility === "always"`.
+   - Represent multi-window apps with lightweight QML `Rectangle`s (dots/count badge) + right-click window switcher — avoid live Wayland screencopy thumbnail previews, which consume significant VRAM/RAM and CPU.
+   - Exclude `SearchButton.qml` and `TrashSlot.qml` from magnification; scope `magnifyZoneStart..magnifyZoneEnd` strictly to app icons and account for any expanded focused-title pill width in `restCenter*()`.
    - Never introduce polling `Timer`s for Hyprland, MPRIS, config, or Trash state. Timers are allowed only for short one-shot debounces (`40–150ms`), auto-hide delays, or bounded launch-pulse settling while launches are actively in flight.
    - Always cap `Image.sourceSize` (`iconSize * 2` for icons, `96x96` for album art) and set `asynchronous: true`.
 7. **Layer-shell blur namespace.** `DockWindow.qml` intentionally sets `WlrLayershell.namespace: "omarchy-dock"` so it automatically picks up Omarchy's built-in `no_anim` and `dock-glassy.lua` blur rules. Note that `omarchy-dock sync-glass` inspects `~/.config/omarchy/shell.json`'s `dock.background` and `dock.visibility` fields (not `sidebar-dock.json`).

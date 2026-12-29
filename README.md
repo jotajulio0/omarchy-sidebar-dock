@@ -10,8 +10,10 @@ Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero ext
 - **Floating-island layout** — centered along `bottom`, `top`, `left`, or `right` edges, adapting cleanly to horizontal and vertical orientations.
 - **App search trigger** — launches `omarchy menu` by default or switches to a lazy-loaded overlay quick search `PanelWindow` with prefix-first filtering, keyboard navigation, and pin toggles.
 - **Pinned vs. unpinned separation** — separates pinned applications from running unpinned applications with an orientation-aware divider bar, plus drag-and-drop reordering and drag-to-pin promotion.
-- **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`) scoped strictly to Search and App icons (pauses cleanly while a context menu is open).
-- **Window space reservation** — automatically sets Wayland `exclusiveZone` when `visibility` is `"always"` so tiled windows adjust cleanly around the dock.
+- **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`) scoped strictly to App icons (excluding Search, Now Playing, and Trash, and pausing cleanly while a context menu is open).
+- **Focused window title pill** — optionally expands the currently focused app into a Sidebar-inspired `[Icon + Title]` pill on horizontal docks, fed directly by Wayland `ToplevelManager` with zero extra IPC.
+- **Multi-window indicators** — lightweight `dots`, numeric `badge`, `both`, or `off` indicators (zero GPU screencopy overhead), plus a right-click open-window switcher listing every window's workspace and title.
+- **Window space reservation** — automatically sets Wayland `exclusiveZone` (including configurable `windowGap`) when `visibility` is `"always"` so tiled windows adjust cleanly around the dock.
 - **Now Playing card** — MPRIS-powered media card with album art (plus app-icon fallback), scrolling track title, `Previous` / `Play-Pause` / `Next` buttons, scroll-wheel track skipping, multi-player switching, and click-to-focus player window.
 - **Functional themed Trash slot** — flat geometric vector icon styled from the live Omarchy palette (no magnification), separated by a divider at the end of the dock, backed by event-driven `gio monitor trash:///`, animated lid for empty/full state, left-click to open, and right-click with two-step confirmed Empty Trash.
 - **Lazy-loaded Settings Window** — visual customization powered by Omarchy's native `qs.Ui` components; holds zero scene-graph or Wayland surface memory when closed.
@@ -45,6 +47,7 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
     "showBorder": true,
     "iconSize": 38,
     "edgeMargin": 8,
+    "windowGap": 6,
     "itemSpacing": 4
   },
   "magnify": {
@@ -61,7 +64,10 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
     "showUnpinned": true,
     "showSeparator": true,
     "indicatorStyle": "pill",
-    "indicatorColor": "accent"
+    "indicatorColor": "accent",
+    "showFocusedTitle": true,
+    "focusedTitleMaxWidth": 130,
+    "multiWindowIndicator": "dots"
   },
   "nowPlaying": {
     "visibility": "auto",
@@ -85,7 +91,10 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
 | Root | `monitors` | `all`, `focused`, `primary` | Which monitor(s) map a dock surface |
 | `appearance` | `background` | `glassy`, `opaque`, `auto`, `none` | Surface style; `glassy` and `auto` use Hyprland blur |
 | `appearance` | `radiusMode` | `theme`, `rounded`, `pill`, `sharp` | `theme` inherits Hyprland `decoration:rounding` directly |
-| `magnify` | `enabled` / `scale` / `radius` | `bool` / `1.0–1.8` / `1.5–4.0` | macOS-style cosine magnification wave |
+| `appearance` | `windowGap` | `0–24` | Extra spacing between the dock and tiled windows in `always` mode |
+| `magnify` | `enabled` / `scale` / `radius` | `bool` / `1.0–1.8` / `1.5–4.0` | macOS-style cosine magnification wave (app icons only) |
+| `apps` | `showFocusedTitle` / `focusedTitleMaxWidth` | `bool` / `80–220` | Sidebar-style expanded pill showing the focused window title |
+| `apps` | `multiWindowIndicator` | `dots`, `badge`, `both`, `off` | Lightweight multi-window indicator style |
 | `search` | `action` | `omarchy-menu`, `popup` | Trigger Omarchy menu or built-in quick search popup |
 | `nowPlaying` | `visibility` | `auto`, `always`, `off` | Media card display behavior |
 | `trash` | `enabled` / `showSeparator` | `bool` | XDG Trash icon and divider at the end of the dock |
