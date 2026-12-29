@@ -87,17 +87,27 @@ function standInKey(key, categories, pinned) {
 function summarizeWindows(windows) {
   var focused = false
   var minimized = false
+  var focusedTitle = ""
   for (var i = 0; i < windows.length; i++) {
     var w = windows[i]
-    if (w && w.focused) focused = true
+    if (w && w.focused) {
+      focused = true
+      if (!focusedTitle && w.title) focusedTitle = sanitizePlainText(w.title, 120)
+    }
     if (w && w.minimized) minimized = true
   }
   return {
     running: windows.length > 0,
     windowCount: windows.length,
     focused: focused,
+    focusedTitle: focusedTitle,
     minimized: minimized
   }
+}
+
+function multiWindowDotCount(windowCount) {
+  var n = Math.floor(Number(windowCount) || 0)
+  return Math.max(0, Math.min(3, n))
 }
 
 function buildSplitItems(pinnedIds, windows, showUnpinned) {
@@ -115,6 +125,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned) {
         running: false,
         windowCount: 0,
         focused: false,
+        focusedTitle: "",
         minimized: false
       }
       byKey[key] = entry
@@ -143,6 +154,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned) {
     pinned[p].running = ps.running
     pinned[p].windowCount = ps.windowCount
     pinned[p].focused = ps.focused
+    pinned[p].focusedTitle = ps.focusedTitle
     pinned[p].minimized = ps.minimized
   }
 
@@ -151,6 +163,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned) {
     unpinned[u].running = us.running
     unpinned[u].windowCount = us.windowCount
     unpinned[u].focused = us.focused
+    unpinned[u].focusedTitle = us.focusedTitle
     unpinned[u].minimized = us.minimized
   }
 
@@ -259,6 +272,7 @@ if (typeof module !== "undefined") {
     iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildSplitItems: buildSplitItems,
+    multiWindowDotCount: multiWindowDotCount,
     hasSeparator: hasSeparator,
     reorderPins: reorderPins,
     pinAt: pinAt,

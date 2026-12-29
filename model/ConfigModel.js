@@ -9,6 +9,7 @@ var RADIUS_MODES = ["theme", "rounded", "pill", "sharp"]
 var SEARCH_ACTIONS = ["omarchy-menu", "popup"]
 var INDICATOR_STYLES = ["pill", "dot"]
 var INDICATOR_COLORS = ["accent", "foreground"]
+var MULTI_WINDOW_INDICATORS = ["dots", "badge", "both", "off"]
 var MEDIA_VISIBILITIES = ["auto", "always", "off"]
 
 var DEFAULTS = {
@@ -23,6 +24,7 @@ var DEFAULTS = {
     showBorder: true,
     iconSize: 38,
     edgeMargin: 8,
+    windowGap: 6,
     itemSpacing: 4
   },
   magnify: {
@@ -39,7 +41,10 @@ var DEFAULTS = {
     showUnpinned: true,
     showSeparator: true,
     indicatorStyle: "pill",
-    indicatorColor: "accent"
+    indicatorColor: "accent",
+    showFocusedTitle: true,
+    focusedTitleMaxWidth: 130,
+    multiWindowIndicator: "dots"
   },
   nowPlaying: {
     visibility: "auto",
@@ -119,6 +124,7 @@ function normalizeConfig(raw, fallbackPins) {
       showBorder: asBool(appearance.showBorder, DEFAULTS.appearance.showBorder),
       iconSize: Math.round(clamp(appearance.iconSize, 28, 56, DEFAULTS.appearance.iconSize)),
       edgeMargin: Math.round(clamp(appearance.edgeMargin, 0, 24, DEFAULTS.appearance.edgeMargin)),
+      windowGap: Math.round(clamp(appearance.windowGap, 0, 24, DEFAULTS.appearance.windowGap)),
       itemSpacing: Math.round(clamp(appearance.itemSpacing, 0, 12, DEFAULTS.appearance.itemSpacing))
     },
     magnify: {
@@ -135,7 +141,10 @@ function normalizeConfig(raw, fallbackPins) {
       showUnpinned: asBool(apps.showUnpinned, DEFAULTS.apps.showUnpinned),
       showSeparator: asBool(apps.showSeparator, DEFAULTS.apps.showSeparator),
       indicatorStyle: pickEnum(apps.indicatorStyle, INDICATOR_STYLES, DEFAULTS.apps.indicatorStyle),
-      indicatorColor: pickEnum(apps.indicatorColor, INDICATOR_COLORS, DEFAULTS.apps.indicatorColor)
+      indicatorColor: pickEnum(apps.indicatorColor, INDICATOR_COLORS, DEFAULTS.apps.indicatorColor),
+      showFocusedTitle: asBool(apps.showFocusedTitle, DEFAULTS.apps.showFocusedTitle),
+      focusedTitleMaxWidth: Math.round(clamp(apps.focusedTitleMaxWidth, 80, 220, DEFAULTS.apps.focusedTitleMaxWidth)),
+      multiWindowIndicator: pickEnum(apps.multiWindowIndicator, MULTI_WINDOW_INDICATORS, DEFAULTS.apps.multiWindowIndicator)
     },
     nowPlaying: {
       visibility: pickEnum(nowPlaying.visibility, MEDIA_VISIBILITIES, DEFAULTS.nowPlaying.visibility),
@@ -199,6 +208,7 @@ if (typeof module !== "undefined") {
     SEARCH_ACTIONS: SEARCH_ACTIONS,
     INDICATOR_STYLES: INDICATOR_STYLES,
     INDICATOR_COLORS: INDICATOR_COLORS,
+    MULTI_WINDOW_INDICATORS: MULTI_WINDOW_INDICATORS,
     MEDIA_VISIBILITIES: MEDIA_VISIBILITIES,
     DEFAULTS: DEFAULTS,
     clamp: clamp,

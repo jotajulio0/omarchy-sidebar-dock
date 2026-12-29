@@ -9,6 +9,12 @@
   "app.pin": "Pin to Dock",
   "app.unpin": "Unpin from Dock",
   "app.quit": "Quit",
+  "app.windowsTooltip": {
+    "one": "%1",
+    "other": "%1 (%2 windows)"
+  },
+  "app.workspaceShort": "WS %1",
+  "app.minimized": "Minimized",
 
   "menu.settings": "Dock Settings...",
   "menu.openTrash": "Open Trash",
@@ -50,6 +56,7 @@
   "settings.appearance.showBorder": "Subtle border",
   "settings.appearance.iconSize": "Icon size",
   "settings.appearance.edgeMargin": "Edge margin",
+  "settings.appearance.windowGap": "Window spacing",
   "settings.appearance.itemSpacing": "Item spacing",
 
   "settings.section.magnify": "MAGNIFICATION (MACOS)",
@@ -86,6 +93,13 @@
   "settings.apps.indicatorColor": "Active indicator color",
   "settings.apps.indicatorColor.accent": "Theme accent",
   "settings.apps.indicatorColor.foreground": "Foreground",
+  "settings.apps.showFocusedTitle": "Show focused window title",
+  "settings.apps.focusedTitleMaxWidth": "Focused title max width",
+  "settings.apps.multiWindowIndicator": "Multiple windows indicator",
+  "settings.apps.multiWindowIndicator.dots": "Multiple dots",
+  "settings.apps.multiWindowIndicator.badge": "Count badge",
+  "settings.apps.multiWindowIndicator.both": "Dots and badge",
+  "settings.apps.multiWindowIndicator.off": "Off",
 
   "settings.section.nowPlaying": "NOW PLAYING",
   "settings.nowPlaying.visibility": "Display mode",

@@ -8,8 +8,40 @@ test("defaultConfig returns isolated fresh clones", () => {
   a.apps.pinned.push("firefox")
   assert.deepEqual(b.apps.pinned, [])
   assert.equal(a.appearance.radiusMode, "theme")
+  assert.equal(a.appearance.windowGap, 6)
+  assert.equal(a.apps.showFocusedTitle, true)
+  assert.equal(a.apps.focusedTitleMaxWidth, 130)
+  assert.equal(a.apps.multiWindowIndicator, "dots")
   assert.equal(a.magnify.enabled, true)
   assert.equal(a.trash.enabled, true)
+})
+
+test("normalizeConfig clamps new windowGap, focusedTitleMaxWidth, and multiWindowIndicator", () => {
+  const cfg = ConfigModel.normalizeConfig({
+    appearance: { windowGap: 99 },
+    apps: {
+      showFocusedTitle: "invalid",
+      focusedTitleMaxWidth: 20,
+      multiWindowIndicator: "glow"
+    }
+  })
+  assert.equal(cfg.appearance.windowGap, 24)
+  assert.equal(cfg.apps.showFocusedTitle, true)
+  assert.equal(cfg.apps.focusedTitleMaxWidth, 80)
+  assert.equal(cfg.apps.multiWindowIndicator, "dots")
+
+  const badge = ConfigModel.normalizeConfig({
+    appearance: { windowGap: -4 },
+    apps: {
+      showFocusedTitle: false,
+      focusedTitleMaxWidth: 400,
+      multiWindowIndicator: "both"
+    }
+  })
+  assert.equal(badge.appearance.windowGap, 0)
+  assert.equal(badge.apps.showFocusedTitle, false)
+  assert.equal(badge.apps.focusedTitleMaxWidth, 220)
+  assert.equal(badge.apps.multiWindowIndicator, "both")
 })
 
 test("normalizeConfig clamps out-of-range numbers and rejects invalid enums", () => {

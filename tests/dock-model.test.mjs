@@ -91,3 +91,19 @@ test("sanitizePlainText strips control chars, bounds length, and preserves liter
   assert.equal(clean, "App <img src=x onerror=alert(1)>")
   assert.equal(DockModel.sanitizePlainText("a".repeat(20), 10).length, 10)
 })
+
+test("buildSplitItems captures sanitized focusedTitle and multiWindowDotCount caps at 3", () => {
+  const windows = [
+    { key: "code", hasEntry: true, workspaceId: 1, focused: true, title: "Sidebar-Bridge\n\u0007" },
+    { key: "code", hasEntry: true, workspaceId: 1, focused: false, title: "Other" },
+    { key: "code", hasEntry: true, workspaceId: 2, focused: false, title: "Third" },
+    { key: "code", hasEntry: true, workspaceId: 2, focused: false, title: "Fourth" }
+  ]
+  const split = DockModel.buildSplitItems(["code"], windows, true)
+  assert.equal(split.pinned[0].focusedTitle, "Sidebar-Bridge")
+  assert.equal(split.pinned[0].windowCount, 4)
+  assert.equal(DockModel.multiWindowDotCount(0), 0)
+  assert.equal(DockModel.multiWindowDotCount(1), 1)
+  assert.equal(DockModel.multiWindowDotCount(2), 2)
+  assert.equal(DockModel.multiWindowDotCount(4), 3)
+})
