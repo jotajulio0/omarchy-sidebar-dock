@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import "model/DockModel.js" as DockModel
@@ -83,6 +84,10 @@ Item {
     return id ? DesktopEntries.byId(id) : null
   }
 
+  // Live focused window title read straight from Quickshell's Wayland singleton (0 IPC cost).
+  readonly property string activeToplevelTitle: ToplevelManager.activeToplevel
+    ? DockModel.sanitizePlainText(ToplevelManager.activeToplevel.title || "", 120) : ""
+
   readonly property var splitState: {
     var _appsRev = DesktopEntries.applications.values.length
     var pinnedIds = (dockConfig.apps.pinned || []).filter(function(id) {
@@ -106,6 +111,7 @@ Item {
         minimized: minimized,
         focused: !!wayland.activated,
         activated: !!wayland.activated,
+        title: DockModel.sanitizePlainText(wayland.title || "", 120),
         address: hlWin.address,
         toplevel: wayland
       })
@@ -182,6 +188,12 @@ Item {
   // Desktop entry & icon helpers.
   function entryForKey(key) {
     return key ? DesktopEntries.byId(key) : null
+  }
+
+  function focusedTitleFor(item) {
+    if (!item || !item.focused) return ""
+    if (root.activeToplevelTitle.length > 0) return root.activeToplevelTitle
+    return item.focusedTitle || ""
   }
 
   function nameForKey(key) {
