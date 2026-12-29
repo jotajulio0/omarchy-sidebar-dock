@@ -21,14 +21,14 @@ model/
   MediaModel.js          Pure MPRIS player ranking, proxy deprioritization, safe formatTrackLine()
 
 ui/
-  DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), click-through mask, auto-hide, context menus, tooltip
+  DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), constant popupRoom, exclusiveZone in always mode, auto-hide, context menus, tooltip
   SearchButton.qml       App search trigger participating in magnification
   AppSlot.qml            App icon slot with magnification, running/focused indicator, launch pulse, drag-and-drop
   AppIcon.qml            Async mipmapped icon loader with bounded decodeSize and crossfade on theme change
   DockSeparator.qml      Orientation-aware divider bar
   NowPlayingCard.qml     Horizontal/vertical MPRIS media card with album art, marquee title, transport controls
-  TrashSlot.qml          XDG Trash slot with magnification, full/empty state, 2-step empty confirmation
-  AppSearchPopup.qml     Lazy-loaded quick app search popup (when search.action === "popup")
+  TrashSlot.qml          Omarchy-themed vector Trash icon (no magnification), full/empty animated lid, 2-step empty confirmation
+  AppSearchPopup.qml     Lazy-loaded overlay PanelWindow for quick app search (when search.action === "popup")
   SettingsWindow.qml     Lazy-loaded settings panel built with qs.Ui controls
   PlainText.qml          Text wrapper enforcing textFormat: Text.PlainText
 
@@ -50,9 +50,11 @@ scripts/
    - Never interpolate untrusted strings into shell commands. Always use `Util.execArgv([...])` or `Process.command = [...]` (passing values as positional argv parameters).
    - Bound and sanitize user/metadata strings via `sanitizePlainText` / `formatTrackLine`.
    - Guard dotted config mutations in `ConfigModel.setPath` against prototype keys and unknown schema leaves.
-6. **Memory efficiency.**
-   - Keep `SettingsWindow.qml` and `AppSearchPopup.qml` behind lazy `Loader { active: ... }`.
-   - Never introduce polling `Timer`s for Hyprland, MPRIS, config, or Trash state. Timers are allowed only for short one-shot debounces (`150ms`), auto-hide delays, or bounded launch-pulse settling while launches are actively in flight.
+6. **Memory efficiency & surface stability.**
+   - Keep `SettingsWindow.qml` and `AppSearchPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s.
+   - Keep `DockWindow.qml`'s `popupRoom` constant so opening menus never resizes the layer-shell surface mid-click.
+   - Reserve `exclusiveZone` only when `visibility === "always"`.
+   - Never introduce polling `Timer`s for Hyprland, MPRIS, config, or Trash state. Timers are allowed only for short one-shot debounces (`40–150ms`), auto-hide delays, or bounded launch-pulse settling while launches are actively in flight.
    - Always cap `Image.sourceSize` (`iconSize * 2` for icons, `96x96` for album art) and set `asynchronous: true`.
 7. **Layer-shell blur namespace.** `DockWindow.qml` intentionally sets `WlrLayershell.namespace: "omarchy-dock"` so it automatically picks up Omarchy's built-in `no_anim` and `dock-glassy.lua` blur rules. Note that `omarchy-dock sync-glass` inspects `~/.config/omarchy/shell.json`'s `dock.background` and `dock.visibility` fields (not `sidebar-dock.json`).
 8. **Pure JS compatibility.** Files in `model/` must remain ES5 + trailing `if (typeof module !== "undefined") module.exports = { ... }` so they work in both QML JS imports and `node --test`.

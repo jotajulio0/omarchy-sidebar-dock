@@ -8,11 +8,12 @@ Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero ext
 
 - **Live Omarchy theme inheritance** — automatically follows `colors.toml`, `shell.toml`, dark/light modes, font family/scale, animations toggle, Hyprland blur (`omarchy-dock` layer namespace), and Hyprland `decoration:rounding` (`border-radius`) without hardcoded colors.
 - **Floating-island layout** — centered along `bottom`, `top`, `left`, or `right` edges, adapting cleanly to horizontal and vertical orientations.
-- **App search trigger** — launches `omarchy menu` by default or switches to a lazy-loaded quick search popup with keyboard navigation and pin toggles.
+- **App search trigger** — launches `omarchy menu` by default or switches to a lazy-loaded overlay quick search `PanelWindow` with prefix-first filtering, keyboard navigation, and pin toggles.
 - **Pinned vs. unpinned separation** — separates pinned applications from running unpinned applications with an orientation-aware divider bar, plus drag-and-drop reordering and drag-to-pin promotion.
-- **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`).
+- **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`) scoped strictly to Search and App icons (pauses cleanly while a context menu is open).
+- **Window space reservation** — automatically sets Wayland `exclusiveZone` when `visibility` is `"always"` so tiled windows adjust cleanly around the dock.
 - **Now Playing card** — MPRIS-powered media card with album art (plus app-icon fallback), scrolling track title, `Previous` / `Play-Pause` / `Next` buttons, scroll-wheel track skipping, multi-player switching, and click-to-focus player window.
-- **Functional Trash slot** — separated by a divider at the end of the dock, backed by event-driven `gio monitor trash:///`, full/empty icon state, left-click to open, and right-click with two-step confirmed Empty Trash.
+- **Functional themed Trash slot** — flat geometric vector icon styled from the live Omarchy palette (no magnification), separated by a divider at the end of the dock, backed by event-driven `gio monitor trash:///`, animated lid for empty/full state, left-click to open, and right-click with two-step confirmed Empty Trash.
 - **Lazy-loaded Settings Window** — visual customization powered by Omarchy's native `qs.Ui` components; holds zero scene-graph or Wayland surface memory when closed.
 - **IPC CLI control** — script every setting, pin, search, Trash, and status query through `omarchy-shell`.
 
