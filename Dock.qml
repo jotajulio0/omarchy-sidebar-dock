@@ -415,19 +415,39 @@ Item {
     else openSettings()
   }
 
+  // Debounced focused monitor name so grazing a monitor seam does not flicker
+  // the dock between displays in "focused" mode.
+  readonly property string rawFocusedMonitorName: Hyprland.focusedMonitor
+    ? String(Hyprland.focusedMonitor.name || "") : ""
+  property string activeMonitorName: ""
+
+  onRawFocusedMonitorNameChanged: {
+    if (!activeMonitorName) {
+      activeMonitorName = rawFocusedMonitorName
+      return
+    }
+    if (rawFocusedMonitorName === activeMonitorName) {
+      monitorSwitchDebounce.stop()
+      return
+    }
+    monitorSwitchDebounce.restart()
+  }
+
+  Timer {
+    id: monitorSwitchDebounce
+    interval: 90
+    repeat: false
+    onTriggered: root.activeMonitorName = root.rawFocusedMonitorName
+  }
+
   // Filtered screen list honoring config.monitors.
+  // In "focused" mode we keep lightweight DockWindow shells mounted per screen
+  // so exit/enter slide-and-fade animations play smoothly; inactive windows
+  // unmap themselves (visible: false) immediately after exiting.
   readonly property var targetScreens: {
     var screens = Quickshell.screens
     if (!screens || screens.length === 0) return []
     if (dockConfig.monitors === "primary") return [screens[0]]
-    if (dockConfig.monitors === "focused") {
-      var mon = Hyprland.focusedMonitor
-      var name = mon ? String(mon.name || "") : ""
-      for (var i = 0; i < screens.length; i++) {
-        if (String(screens[i].name) === name) return [screens[i]]
-      }
-      return [screens[0]]
-    }
     return screens
   }
 
@@ -531,6 +551,7 @@ Item {
   }
 
   Component.onCompleted: {
+    activeMonitorName = rawFocusedMonitorName
     syncListModel(_pinnedModel, pinnedItems)
     syncListModel(_unpinnedModel, unpinnedItems)
   }

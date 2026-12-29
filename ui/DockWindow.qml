@@ -51,17 +51,59 @@ PanelWindow {
     return false
   }
 
+  readonly property bool monitorActive: !cfg || cfg.monitors !== "focused"
+    || !screen || !dock || dock.activeMonitorName === ""
+    || String(screen.name) === dock.activeMonitorName
+  property bool _mappedForMonitor: true
+  property bool _enteringMonitor: false
+
   readonly property bool shown: fullscreenMode < 2
   readonly property bool autohide: visibilityMode === "hidden"
     || fullscreenMode === 1
     || (visibilityMode === "first-app" && occupied)
     || (visibilityMode === "dodge-maximized" && fullscreenMode >= 1)
-  readonly property bool reservesSpace: shown && visibilityMode === "always"
+  readonly property bool reservesSpace: shown && monitorActive && visibilityMode === "always"
 
   property bool revealed: false
   readonly property bool menuOpen: menuKind !== ""
-  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging)
-  readonly property bool contentShown: shown && !tucked
+  readonly property bool tucked: !monitorActive || (autohide && !(revealed || menuOpen || dragging))
+  readonly property bool contentShown: shown && monitorActive && !tucked
+
+  onMonitorActiveChanged: {
+    if (monitorActive) {
+      monitorUnmapTimer.stop()
+      if (!_mappedForMonitor) {
+        _enteringMonitor = true
+        _mappedForMonitor = true
+        monitorEnterTimer.restart()
+      }
+    } else {
+      monitorEnterTimer.stop()
+      _enteringMonitor = false
+      closeMenu()
+      revealed = false
+      pointerActive = false
+      pointerCoord = -1
+      if (Style.reduceMotion) _mappedForMonitor = false
+      else monitorUnmapTimer.restart()
+    }
+  }
+
+  Component.onCompleted: _mappedForMonitor = monitorActive
+
+  Timer {
+    id: monitorEnterTimer
+    interval: 16
+    repeat: false
+    onTriggered: window._enteringMonitor = false
+  }
+
+  Timer {
+    id: monitorUnmapTimer
+    interval: Style.duration(170)
+    repeat: false
+    onTriggered: if (!window.monitorActive) window._mappedForMonitor = false
+  }
 
   // Geometry derived from config and active Omarchy theme.
   readonly property int iconSize: appearance.iconSize
@@ -335,7 +377,7 @@ PanelWindow {
 
   // Layer-shell configuration.
   color: "transparent"
-  visible: window.shown
+  visible: window.shown && window._mappedForMonitor
   WlrLayershell.namespace: "omarchy-dock"
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -402,11 +444,18 @@ PanelWindow {
   Rectangle {
     id: island
 
-    readonly property real tuckOffset: window.tucked ? (window.islandThickness + window.edgeMargin + 12) : 0
+    readonly property real tuckOffset: (window.tucked || window._enteringMonitor) ? (window.islandThickness + window.edgeMargin + 12) : 0
     property real displayedTuck: tuckOffset
     Behavior on displayedTuck {
-      enabled: !Style.reduceMotion
-      NumberAnimation { duration: Style.duration(window.tucked ? 140 : 180); easing.type: Easing.OutCubic }
+      enabled: !Style.reduceMotion && !window._enteringMonitor
+      NumberAnimation { duration: Style.duration(window.tucked ? 150 : 210); easing.type: Easing.OutCubic }
+    }
+
+    property real targetMonitorOpacity: (window.monitorActive && !window._enteringMonitor) ? 1.0 : 0.0
+    opacity: targetMonitorOpacity
+    Behavior on opacity {
+      enabled: !Style.reduceMotion && !window._enteringMonitor
+      NumberAnimation { duration: Style.duration(window.monitorActive ? 200 : 140); easing.type: Easing.OutCubic }
     }
 
     width: (window.vertical ? window.islandThickness : islandContent.implicitWidth + window.islandPad * 2)
