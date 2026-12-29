@@ -56,11 +56,11 @@ PanelWindow {
     || fullscreenMode === 1
     || (visibilityMode === "first-app" && occupied)
     || (visibilityMode === "dodge-maximized" && fullscreenMode >= 1)
+  readonly property bool reservesSpace: shown && visibilityMode === "always"
 
   property bool revealed: false
-  readonly property bool searchPopupOpen: !!dock && !!screen && dock.searchPopupScreen === String(screen.name)
   readonly property bool menuOpen: menuKind !== ""
-  readonly property bool tucked: autohide && !(revealed || menuOpen || searchPopupOpen || dragging)
+  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging)
   readonly property bool contentShown: shown && !tucked
 
   // Geometry derived from config and active Omarchy theme.
@@ -87,11 +87,11 @@ PanelWindow {
 
   readonly property int sepSpan: 7
 
-  // Dynamic room reserved inward so magnified icons, tooltips, and menus never clip.
+  // Constant room reserved inward so opening menus or magnifying icons never
+  // triggers a Wayland layer-shell surface resize mid-interaction.
   readonly property int magnifyOverflow: magnifyCfg.enabled
     ? Math.ceil(iconSize * (magnifyCfg.scale - 1.0)) + 8 : 0
-  readonly property int popupRoom: searchPopupOpen ? Style.space(360)
-    : (menuOpen ? Style.space(220) : Math.max(magnifyOverflow + Style.space(36), Style.space(48)))
+  readonly property int popupRoom: Math.max(magnifyOverflow + Style.space(42), Style.space(220))
 
   // Background color inheriting Omarchy's live theme palette (dark & light).
   readonly property color islandColor: {
@@ -106,9 +106,21 @@ PanelWindow {
   }
 
   // Pointer position along the dock axis for macOS-style magnification.
+  // Restricted to the search + apps zone so hovering Now Playing or Trash
+  // never scales adjacent app icons, and paused while a context menu is open.
   property real pointerCoord: -1
   property bool pointerActive: false
-  readonly property real effectivePointer: (pointerActive && !dragging && magnifyCfg.enabled)
+  readonly property real magnifyZoneEnd: {
+    var end = searchCfg.enabled ? (baseSlot + itemSpacing) : 0
+    var pCount = dock ? dock.pinnedModel.count : 0
+    var uCount = dock ? dock.unpinnedModel.count : 0
+    end += pCount * (baseSlot + itemSpacing)
+    if (showAppsSeparator) end += sepSpan + itemSpacing
+    end += uCount * (baseSlot + itemSpacing)
+    return end
+  }
+  readonly property bool pointerInMagnifyZone: pointerCoord >= 0 && pointerCoord <= magnifyZoneEnd
+  readonly property real effectivePointer: (pointerActive && !dragging && !menuOpen && magnifyCfg.enabled && pointerInMagnifyZone)
     ? pointerCoord : -1
 
   function restCenterSearch() {
@@ -125,23 +137,12 @@ PanelWindow {
     if (showAppsSeparator) start += sepSpan + itemSpacing
     return start + idx * (baseSlot + itemSpacing) + baseSlot / 2
   }
-  function restCenterTrash() {
-    var start = searchCfg.enabled ? (baseSlot + itemSpacing) : 0
-    var pCount = dock ? dock.pinnedModel.count : 0
-    var uCount = dock ? dock.unpinnedModel.count : 0
-    start += pCount * (baseSlot + itemSpacing)
-    if (showAppsSeparator) start += sepSpan + itemSpacing
-    start += uCount * (baseSlot + itemSpacing)
-    if (showMediaCard) start += (vertical ? nowPlayingCard.implicitHeight : nowPlayingCard.implicitWidth) + itemSpacing
-    if (showTrashSeparator) start += sepSpan + itemSpacing
-    return start + baseSlot / 2
-  }
   function scaleAt(restCenter) {
     return DockModel.magnifyScale(
       restCenter,
       window.effectivePointer,
       window.baseSlot + window.itemSpacing,
-      window.magnifyCfg.enabled && !window.dragging,
+      window.magnifyCfg.enabled && !window.dragging && !window.menuOpen,
       window.magnifyCfg.scale,
       window.magnifyCfg.radius
     )
@@ -220,7 +221,7 @@ PanelWindow {
   // Tooltip state.
   property Item tooltipAnchor: null
   property string tooltipText: ""
-  readonly property bool tooltipVisible: window.contentShown && !window.menuOpen && !window.dragging && !window.searchPopupOpen && tooltipAnchor !== null && tooltipText.length > 0
+  readonly property bool tooltipVisible: window.contentShown && !window.menuOpen && !window.dragging && tooltipAnchor !== null && tooltipText.length > 0
 
   function showTooltip(anchorItem, text) {
     tooltipAnchor = anchorItem
@@ -291,9 +292,9 @@ PanelWindow {
   visible: window.shown
   WlrLayershell.namespace: "omarchy-dock"
   WlrLayershell.layer: WlrLayer.Top
-  WlrLayershell.keyboardFocus: window.searchPopupOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+  WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   exclusionMode: ExclusionMode.Normal
-  exclusiveZone: 0
+  exclusiveZone: window.reservesSpace ? (window.islandThickness + window.edgeMargin) : 0
 
   anchors {
     top: window.position !== "bottom"
@@ -305,21 +306,17 @@ PanelWindow {
   implicitWidth: window.vertical ? window.edgeMargin + window.islandThickness + window.popupRoom : 0
   implicitHeight: window.vertical ? 0 : window.edgeMargin + window.islandThickness + window.popupRoom
 
-  // Strict click-through mask: only the island, autohide edge strip, and open popups accept input.
+  // Strict click-through mask: only the island, autohide edge strip, and open menu accept input.
   mask: Region {
     item: window.contentShown ? island : null
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
     Region { item: contextMenu.visible ? contextMenu : null }
-    Region { item: searchLoader.item && searchLoader.item.visible ? searchLoader.item : null }
   }
 
   HyprlandFocusGrab {
-    active: window.menuOpen || window.searchPopupOpen
+    active: window.menuOpen
     windows: [window]
-    onCleared: {
-      window.closeMenu()
-      if (window.dock) window.dock.closeSearchPopup()
-    }
+    onCleared: window.closeMenu()
   }
 
   Timer {
@@ -327,7 +324,7 @@ PanelWindow {
     interval: 150
     repeat: false
     onTriggered: {
-      if (!islandHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.searchPopupOpen && !window.dragging) {
+      if (!islandHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging) {
         window.revealed = false
       }
     }
@@ -499,7 +496,7 @@ PanelWindow {
         iconSize: window.iconSize
       }
 
-      // Functional Trash icon.
+      // Functional Trash icon (excluded from magnification).
       TrashSlot {
         visible: window.trashCfg.enabled
         dock: window.dock
@@ -507,8 +504,6 @@ PanelWindow {
         vertical: window.vertical
         iconSize: window.iconSize
         baseSlot: window.baseSlot
-        popOrigin: window.popOrigin
-        targetScale: window.scaleAt(window.restCenterTrash())
       }
     }
   }
@@ -650,25 +645,6 @@ PanelWindow {
           window.closeMenu()
           if (window.dock) window.dock.openSettings()
         }
-      }
-    }
-  }
-
-  // Lazy-loaded quick app search popup (0 scene-graph memory when closed).
-  Loader {
-    id: searchLoader
-    active: window.searchPopupOpen
-    source: Qt.resolvedUrl("AppSearchPopup.qml")
-    onLoaded: {
-      if (item) {
-        item.dock = window.dock
-        item.dockWindow = window
-        item.x = window.position === "left" ? island.x + island.width + 8
-          : window.position === "right" ? island.x - item.width - 8
-          : Math.max(8, Math.min(window.width - item.width - 8, island.x))
-        item.y = window.position === "top" ? island.y + island.height + 8
-          : window.position === "bottom" ? island.y - item.height - 8
-          : Math.max(8, Math.min(window.height - item.height - 8, island.y))
       }
     }
   }
