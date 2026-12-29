@@ -72,11 +72,15 @@ Item {
     ? Math.max(0, measuredTitleWidth + 18)
     : 0
 
-  // Keep icons unscaled when expanded as a focused-title pill so text never distorts.
+  // Velocity-preserving SmoothedAnimation keeps magnify fluid as the pointer glides across icons.
   property real displayScale: (dragActive || titlePillActive) ? 1.0 : targetScale
   Behavior on displayScale {
     enabled: !Style.reduceMotion && !root.dragActive
-    NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
+    SmoothedAnimation {
+      duration: Style.duration(130)
+      velocity: -1
+      reversingMode: SmoothedAnimation.Immediate
+    }
   }
 
   property real displayedPillExtra: pillExtraWidth
