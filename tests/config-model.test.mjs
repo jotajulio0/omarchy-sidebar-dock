@@ -128,3 +128,29 @@ test("normalizeDesktopId preserves reverse-DNS IDs ending in .desktop", () => {
   assert.equal(ConfigModel.normalizeDesktopId("firefox.desktop"), "firefox")
   assert.equal(ConfigModel.normalizeDesktopId("kitty"), "kitty")
 })
+
+test("normalizeConfig validates folders, preserves valid folder tokens, and prunes orphans", () => {
+  const cfg = ConfigModel.normalizeConfig({
+    apps: {
+      pinned: ["brave-origin", "folder:f-1", "folder:orphan", "folder:f-1", "kitty.desktop"],
+      folders: [
+        { id: "f-1", name: "  Creative\n\u0007  Apps  ", apps: ["gimp.desktop", "gimp", "folder:f-2", "inkscape"] },
+        { id: "f-1", name: "Duplicate", apps: [] },
+        { id: "", name: "Invalid", apps: ["foo"] }
+      ]
+    }
+  })
+
+  assert.equal(cfg.apps.folders.length, 1)
+  assert.equal(cfg.apps.folders[0].id, "f-1")
+  assert.equal(cfg.apps.folders[0].name, "Creative Apps")
+  assert.deepEqual(cfg.apps.folders[0].apps, ["gimp", "inkscape"])
+  assert.deepEqual(cfg.apps.pinned, ["brave-origin", "folder:f-1", "kitty"])
+})
+
+test("normalizePinnedList keeps well-formed folder tokens when validFolderIds is omitted and drops malformed ones", () => {
+  assert.deepEqual(
+    ConfigModel.normalizePinnedList(["brave-origin", "folder:f-1", "folder:../bad"]),
+    ["brave-origin", "folder:f-1"]
+  )
+})

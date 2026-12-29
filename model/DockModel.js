@@ -3,11 +3,26 @@
 // and plain-text sanitization. Compatible with QML JS imports and Node.js tests.
 
 var MINIMIZED_WORKSPACE = "special:minimized"
+var FOLDER_PREFIX = "folder:"
 
 var STAND_INS = [
   { id: "omarchy-terminal", category: "TerminalEmulator" },
   { id: "omarchy-browser", category: "WebBrowser" }
 ]
+
+function isFolderKey(key) {
+  return String(key === undefined || key === null ? "" : key).trim().indexOf(FOLDER_PREFIX) === 0
+}
+
+function folderKey(id) {
+  var clean = String(id === undefined || id === null ? "" : id).trim()
+  return clean ? (FOLDER_PREFIX + clean) : ""
+}
+
+function folderIdFromKey(key) {
+  var s = String(key === undefined || key === null ? "" : key).trim()
+  return s.indexOf(FOLDER_PREFIX) === 0 ? s.slice(FOLDER_PREFIX.length) : ""
+}
 
 function normalizeId(value) {
   var id = String(value === undefined || value === null ? "" : value).trim()
@@ -175,16 +190,26 @@ function isActiveMediaApp(item, appName, mediaState, nowPlayingVisible) {
   return false
 }
 
-function buildSplitItems(pinnedIds, windows, showUnpinned) {
+function buildSplitItems(pinnedIds, windows, showUnpinned, folders) {
   var includeUnpinned = showUnpinned !== false
   var pinned = []
   var unpinned = []
   var byKey = {}
+  var folderMap = {}
+  var foldersByApp = {}
+  var hasOwn = Object.prototype.hasOwnProperty
 
-  function ensure(key, isPinned) {
-    if (!byKey[key]) {
+  var folderList = Array.isArray(folders) ? folders : []
+  for (var fi = 0; fi < folderList.length; fi++) {
+    var f = folderList[fi]
+    if (f && f.id) folderMap[f.id] = f
+  }
+
+  function ensureApp(key, isPinned) {
+    if (!hasOwn.call(byKey, key)) {
       var entry = {
         key: key,
+        isFolder: false,
         pinned: isPinned,
         windows: [],
         running: false,
@@ -203,8 +228,43 @@ function buildSplitItems(pinnedIds, windows, showUnpinned) {
   }
 
   for (var i = 0; i < (pinnedIds || []).length; i++) {
-    var pid = normalizeId(pinnedIds[i])
-    if (pid) ensure(pid, true)
+    var rawPid = String(pinnedIds[i] === undefined || pinnedIds[i] === null ? "" : pinnedIds[i]).trim()
+    if (!rawPid) continue
+    if (isFolderKey(rawPid)) {
+      var fid = folderIdFromKey(rawPid)
+      var fdef = hasOwn.call(folderMap, fid) ? folderMap[fid] : null
+      if (!fdef || hasOwn.call(byKey, rawPid)) continue
+      var memberApps = Array.isArray(fdef.apps) ? fdef.apps.slice() : []
+      var folderEntry = {
+        key: rawPid,
+        isFolder: true,
+        folderId: fid,
+        folderName: sanitizePlainText(fdef.name || "Folder", 40) || "Folder",
+        folderApps: memberApps,
+        pinned: true,
+        windows: [],
+        memberWindows: {},
+        memberSummary: {},
+        running: false,
+        windowCount: 0,
+        focused: false,
+        focusedIndex: -1,
+        focusedAddress: "",
+        focusedTitle: "",
+        minimized: false
+      }
+      byKey[rawPid] = folderEntry
+      pinned.push(folderEntry)
+      for (var ma = 0; ma < memberApps.length; ma++) {
+        var mk = normalizeId(memberApps[ma])
+        if (!mk) continue
+        if (!hasOwn.call(foldersByApp, mk)) foldersByApp[mk] = []
+        foldersByApp[mk].push(folderEntry)
+      }
+    } else {
+      var pid = normalizeId(rawPid)
+      if (pid) ensureApp(pid, true)
+    }
   }
 
   for (var j = 0; j < (windows || []).length; j++) {
@@ -212,20 +272,49 @@ function buildSplitItems(pinnedIds, windows, showUnpinned) {
     if (!isDockWindow(win)) continue
     var key = normalizeId(win.key)
     if (!key) continue
-    if (!byKey[key] && !includeUnpinned) continue
-    ensure(key, false).windows.push(win)
+    var claimed = false
+    if (hasOwn.call(byKey, key) && byKey[key].pinned) {
+      byKey[key].windows.push(win)
+      claimed = true
+    }
+    if (hasOwn.call(foldersByApp, key)) {
+      var targetFolders = foldersByApp[key]
+      for (var tf = 0; tf < targetFolders.length; tf++) {
+        var fe = targetFolders[tf]
+        fe.windows.push(win)
+        if (!hasOwn.call(fe.memberWindows, key)) fe.memberWindows[key] = []
+        fe.memberWindows[key].push(win)
+      }
+      claimed = true
+    }
+    if (!claimed && includeUnpinned) {
+      ensureApp(key, false).windows.push(win)
+    }
   }
 
   for (var p = 0; p < pinned.length; p++) {
-    pinned[p].windows = sortWindowsStably(pinned[p].windows)
-    var ps = summarizeWindows(pinned[p].windows)
-    pinned[p].running = ps.running
-    pinned[p].windowCount = ps.windowCount
-    pinned[p].focused = ps.focused
-    pinned[p].focusedIndex = ps.focusedIndex
-    pinned[p].focusedAddress = ps.focusedAddress
-    pinned[p].focusedTitle = ps.focusedTitle
-    pinned[p].minimized = ps.minimized
+    var pe = pinned[p]
+    pe.windows = sortWindowsStably(pe.windows)
+    var ps = summarizeWindows(pe.windows)
+    pe.running = ps.running
+    pe.windowCount = ps.windowCount
+    pe.focused = ps.focused
+    pe.focusedIndex = ps.focusedIndex
+    pe.focusedAddress = ps.focusedAddress
+    pe.focusedTitle = ps.focusedTitle
+    pe.minimized = ps.minimized
+
+    if (pe.isFolder) {
+      for (var mf = 0; mf < pe.folderApps.length; mf++) {
+        var appKey = normalizeId(pe.folderApps[mf])
+        if (!appKey) continue
+        var mWins = hasOwn.call(pe.memberWindows, appKey)
+          ? sortWindowsStably(pe.memberWindows[appKey])
+          : []
+        pe.memberWindows[appKey] = mWins
+        pe.memberSummary[appKey] = summarizeWindows(mWins)
+      }
+    }
   }
 
   for (var u = 0; u < unpinned.length; u++) {
@@ -349,6 +438,256 @@ function mapPointerToRest(pointerCoord, liveStart, liveEnd, restStart, restEnd) 
   return restStart + t * (restEnd - restStart)
 }
 
+// Reorders pinned items by visible dock indices while preserving hidden or
+// uninstalled entries in rawPinned.
+function reorderVisiblePins(rawPinned, visibleKeys, fromVisualIndex, toVisualIndex) {
+  var raw = Array.isArray(rawPinned) ? rawPinned.slice() : []
+  var vis = Array.isArray(visibleKeys) ? visibleKeys : []
+  if (raw.length === 0 || vis.length <= 1) return raw
+  var from = Math.max(0, Math.min(vis.length - 1, Math.round(fromVisualIndex)))
+  var to = Math.max(0, Math.min(vis.length - 1, Math.round(toVisualIndex)))
+  if (from === to) return raw
+  var dragKey = vis[from]
+  var targetKey = vis[to]
+  if (!dragKey || !targetKey || dragKey === targetKey) return raw
+  var rawDragIdx = raw.indexOf(dragKey)
+  if (rawDragIdx < 0) return raw
+  var moved = raw.splice(rawDragIdx, 1)[0]
+  var rawTargetIdx = raw.indexOf(targetKey)
+  if (rawTargetIdx < 0) {
+    raw.push(moved)
+    return raw
+  }
+  if (to > from) raw.splice(rawTargetIdx + 1, 0, moved)
+  else raw.splice(rawTargetIdx, 0, moved)
+  return raw
+}
+
+// Inserts or moves a key into rawPinned at the position corresponding to
+// targetVisualIndex inside visibleKeys, preserving hidden entries and folders.
+function pinAtVisibleIndex(rawPinned, visibleKeys, key, targetVisualIndex) {
+  var rawKey = String(key === undefined || key === null ? "" : key).trim()
+  var normKey = isFolderKey(rawKey) ? rawKey : normalizeId(rawKey)
+  var list = []
+  var source = Array.isArray(rawPinned) ? rawPinned : []
+  for (var i = 0; i < source.length; i++) {
+    var existing = isFolderKey(source[i]) ? String(source[i]).trim() : normalizeId(source[i])
+    if (existing && existing !== normKey && list.indexOf(existing) === -1) {
+      list.push(existing)
+    }
+  }
+  if (!normKey) return list
+  var vis = Array.isArray(visibleKeys) ? visibleKeys : []
+  if (targetVisualIndex === undefined || targetVisualIndex === null) {
+    list.push(normKey)
+    return list
+  }
+  var start = Math.max(0, Math.round(targetVisualIndex))
+  for (var v = start; v < vis.length; v++) {
+    var vk = vis[v]
+    if (!vk || vk === normKey) continue
+    var pos = list.indexOf(vk)
+    if (pos >= 0) {
+      list.splice(pos, 0, normKey)
+      return list
+    }
+  }
+  list.push(normKey)
+  return list
+}
+
+// Strips freedesktop Exec field codes (%u, %U, %f, %F, etc.) and any dangling
+// "--" separator that only preceded stripped codes.
+function cleanDesktopCommand(commandArray) {
+  if (!Array.isArray(commandArray)) return []
+  var out = []
+  var strippedAfterDash = false
+  for (var i = 0; i < commandArray.length; i++) {
+    var token = String(commandArray[i] === undefined || commandArray[i] === null ? "" : commandArray[i])
+    if (!token) continue
+    if (/^%[fFuUdDnNickvm]$/.test(token)) {
+      if (out.length > 0 && out[out.length - 1] === "--") strippedAfterDash = true
+      continue
+    }
+    strippedAfterDash = false
+    out.push(token)
+  }
+  if (strippedAfterDash && out.length > 0 && out[out.length - 1] === "--") {
+    out.pop()
+  }
+  return out
+}
+
+function hasNewWindowAction(actions) {
+  if (!Array.isArray(actions)) return false
+  for (var i = 0; i < actions.length; i++) {
+    var act = actions[i]
+    if (!act) continue
+    var idLow = String(act.id || "").trim().toLowerCase()
+    var nameLow = String(act.name || "").trim().toLowerCase()
+    if (idLow === "new-window" || idLow === "newwindow" || idLow === "new_window") return true
+    if (nameLow === "new window" || nameLow === "open a new window") return true
+  }
+  return false
+}
+
+// Folder CRUD helpers (pure, return fresh arrays/objects).
+function cloneFolders(folders) {
+  var list = Array.isArray(folders) ? folders : []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var f = list[i]
+    if (!f || !f.id) continue
+    out.push({
+      id: String(f.id),
+      name: String(f.name || "Folder"),
+      apps: Array.isArray(f.apps) ? f.apps.slice() : []
+    })
+  }
+  return out
+}
+
+function generateFolderId(folders) {
+  var used = {}
+  var list = Array.isArray(folders) ? folders : []
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && list[i].id) used[list[i].id] = true
+  }
+  var n = 1
+  while (used["f-" + n]) n += 1
+  return "f-" + n
+}
+
+function createFolder(pinned, folders, name, initialApps, insertIndex, replaceAppKey) {
+  var nextFolders = cloneFolders(folders)
+  var nextPinned = Array.isArray(pinned) ? pinned.slice() : []
+  var id = generateFolderId(nextFolders)
+  var apps = []
+  var seen = {}
+  var srcApps = Array.isArray(initialApps) ? initialApps : []
+  for (var i = 0; i < srcApps.length; i++) {
+    var ak = normalizeId(srcApps[i])
+    if (ak && !isFolderKey(ak) && !seen[ak]) {
+      seen[ak] = true
+      apps.push(ak)
+    }
+  }
+  var cleanName = sanitizePlainText(name || "Folder", 40) || "Folder"
+  nextFolders.push({ id: id, name: cleanName, apps: apps })
+  var token = folderKey(id)
+
+  var normReplace = replaceAppKey ? normalizeId(replaceAppKey) : ""
+  var replaced = false
+  if (normReplace) {
+    var repIdx = nextPinned.indexOf(normReplace)
+    if (repIdx >= 0) {
+      nextPinned.splice(repIdx, 1, token)
+      replaced = true
+    }
+  }
+  if (!replaced) {
+    if (insertIndex !== undefined && insertIndex !== null && insertIndex >= 0) {
+      var clamped = Math.max(0, Math.min(nextPinned.length, Math.round(insertIndex)))
+      nextPinned.splice(clamped, 0, token)
+    } else {
+      nextPinned.push(token)
+    }
+  }
+  return { folderId: id, pinned: nextPinned, folders: nextFolders }
+}
+
+function renameFolder(folders, folderId, newName) {
+  var nextFolders = cloneFolders(folders)
+  var clean = sanitizePlainText(newName, 40) || "Folder"
+  for (var i = 0; i < nextFolders.length; i++) {
+    if (nextFolders[i].id === folderId) {
+      nextFolders[i].name = clean
+      break
+    }
+  }
+  return nextFolders
+}
+
+function addAppToFolder(pinned, folders, folderId, appKey, removeStandalonePin) {
+  var nextFolders = cloneFolders(folders)
+  var nextPinned = Array.isArray(pinned) ? pinned.slice() : []
+  var normApp = normalizeId(appKey)
+  if (!normApp || isFolderKey(normApp)) return { pinned: nextPinned, folders: nextFolders }
+  var added = false
+  for (var i = 0; i < nextFolders.length; i++) {
+    if (nextFolders[i].id === folderId) {
+      if (nextFolders[i].apps.indexOf(normApp) < 0) {
+        nextFolders[i].apps.push(normApp)
+        added = true
+      }
+      break
+    }
+  }
+  if (removeStandalonePin && added) {
+    var idx = nextPinned.indexOf(normApp)
+    if (idx >= 0) nextPinned.splice(idx, 1)
+  }
+  return { pinned: nextPinned, folders: nextFolders }
+}
+
+function removeAppFromFolder(folders, folderId, appKey) {
+  var nextFolders = cloneFolders(folders)
+  var normApp = normalizeId(appKey)
+  for (var i = 0; i < nextFolders.length; i++) {
+    if (nextFolders[i].id === folderId) {
+      nextFolders[i].apps = nextFolders[i].apps.filter(function(a) { return normalizeId(a) !== normApp })
+      break
+    }
+  }
+  return nextFolders
+}
+
+function ungroupFolder(pinned, folders, folderId) {
+  var nextFolders = []
+  var memberApps = []
+  var src = Array.isArray(folders) ? folders : []
+  for (var i = 0; i < src.length; i++) {
+    var f = src[i]
+    if (!f || !f.id) continue
+    if (f.id === folderId) {
+      memberApps = Array.isArray(f.apps) ? f.apps.slice() : []
+    } else {
+      nextFolders.push({
+        id: String(f.id),
+        name: String(f.name || "Folder"),
+        apps: Array.isArray(f.apps) ? f.apps.slice() : []
+      })
+    }
+  }
+  var token = folderKey(folderId)
+  var nextPinned = []
+  var seen = {}
+  var srcPinned = Array.isArray(pinned) ? pinned : []
+  for (var j = 0; j < srcPinned.length; j++) {
+    var item = srcPinned[j]
+    if (item === token) {
+      for (var m = 0; m < memberApps.length; m++) {
+        var ak = normalizeId(memberApps[m])
+        if (ak && !seen[ak] && srcPinned.indexOf(ak) < 0) {
+          seen[ak] = true
+          nextPinned.push(ak)
+        }
+      }
+    } else if (item && !seen[item]) {
+      seen[item] = true
+      nextPinned.push(item)
+    }
+  }
+  return { pinned: nextPinned, folders: nextFolders }
+}
+
+function deleteFolder(pinned, folders, folderId) {
+  var token = folderKey(folderId)
+  var nextFolders = cloneFolders(folders).filter(function(f) { return f.id !== folderId })
+  var nextPinned = (Array.isArray(pinned) ? pinned : []).filter(function(item) { return item !== token })
+  return { pinned: nextPinned, folders: nextFolders }
+}
+
 function sanitizePlainText(value, maxLen) {
   var limit = maxLen && maxLen > 0 ? maxLen : 160
   var text = String(value === undefined || value === null ? "" : value)
@@ -361,7 +700,11 @@ function sanitizePlainText(value, maxLen) {
 if (typeof module !== "undefined") {
   module.exports = {
     MINIMIZED_WORKSPACE: MINIMIZED_WORKSPACE,
+    FOLDER_PREFIX: FOLDER_PREFIX,
     normalizeId: normalizeId,
+    isFolderKey: isFolderKey,
+    folderKey: folderKey,
+    folderIdFromKey: folderIdFromKey,
     isMinimizedWorkspace: isMinimizedWorkspace,
     isDockWindow: isDockWindow,
     claimingEntryId: claimingEntryId,
@@ -375,10 +718,21 @@ if (typeof module !== "undefined") {
     hasSeparator: hasSeparator,
     shouldAutohide: shouldAutohide,
     reorderPins: reorderPins,
+    reorderVisiblePins: reorderVisiblePins,
     pinAt: pinAt,
+    pinAtVisibleIndex: pinAtVisibleIndex,
     unpin: unpin,
     dropIndex: dropIndex,
     pickWindow: pickWindow,
+    cleanDesktopCommand: cleanDesktopCommand,
+    hasNewWindowAction: hasNewWindowAction,
+    generateFolderId: generateFolderId,
+    createFolder: createFolder,
+    renameFolder: renameFolder,
+    addAppToFolder: addAppToFolder,
+    removeAppFromFolder: removeAppFromFolder,
+    ungroupFolder: ungroupFolder,
+    deleteFolder: deleteFolder,
     magnifyScale: magnifyScale,
     mapPointerToRest: mapPointerToRest,
     sanitizePlainText: sanitizePlainText

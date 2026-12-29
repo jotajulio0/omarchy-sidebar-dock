@@ -1,6 +1,10 @@
 // Pure configuration defaults, normalization, and theme-derived geometry helpers.
 // Compatible with both QML JS imports and Node.js unit tests.
 
+var FOLDER_PREFIX = "folder:"
+var MAX_FOLDERS = 24
+var MAX_FOLDER_APPS = 32
+
 var POSITIONS = ["bottom", "top", "left", "right"]
 var VISIBILITIES = ["always", "first-app", "hidden", "dodge-maximized"]
 var MONITORS = ["all", "focused", "primary"]
@@ -38,6 +42,7 @@ var DEFAULTS = {
   },
   apps: {
     pinned: [],
+    folders: [],
     showUnpinned: true,
     showSeparator: true,
     indicatorStyle: "pill",
@@ -84,12 +89,96 @@ function normalizeDesktopId(value) {
   return id
 }
 
-function normalizePinnedList(value, fallbackPins) {
+function isFolderToken(value) {
+  var s = String(value === undefined || value === null ? "" : value).trim()
+  if (s.indexOf(FOLDER_PREFIX) !== 0) return false
+  var id = s.slice(FOLDER_PREFIX.length)
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(id)
+}
+
+function folderIdFromToken(value) {
+  var s = String(value === undefined || value === null ? "" : value).trim()
+  if (!isFolderToken(s)) return ""
+  return s.slice(FOLDER_PREFIX.length)
+}
+
+function normalizeFolderId(value) {
+  var s = String(value === undefined || value === null ? "" : value).trim()
+  s = s.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 48)
+  if (!s || !/^[A-Za-z0-9]/.test(s)) return ""
+  return s
+}
+
+function normalizeFolderName(value, fallback) {
+  var text = String(value === undefined || value === null ? "" : value)
+  text = text.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim()
+  if (text.length > 40) text = text.slice(0, 39) + "…"
+  if (!text) return fallback !== undefined ? fallback : "Folder"
+  return text
+}
+
+function normalizeFolders(rawFolders) {
+  if (!Array.isArray(rawFolders)) return []
+  var out = []
+  var seenIds = {}
+  for (var i = 0; i < rawFolders.length && out.length < MAX_FOLDERS; i++) {
+    var f = rawFolders[i]
+    if (!f || typeof f !== "object" || Array.isArray(f)) continue
+    var id = normalizeFolderId(f.id)
+    if (!id || seenIds[id]) continue
+    seenIds[id] = true
+    var appsRaw = Array.isArray(f.apps) ? f.apps : []
+    var apps = []
+    var seenApps = {}
+    for (var j = 0; j < appsRaw.length && apps.length < MAX_FOLDER_APPS; j++) {
+      if (isFolderToken(appsRaw[j])) continue
+      var appId = normalizeDesktopId(appsRaw[j])
+      if (appId && !seenApps[appId]) {
+        seenApps[appId] = true
+        apps.push(appId)
+      }
+    }
+    out.push({
+      id: id,
+      name: normalizeFolderName(f.name, "Folder"),
+      apps: apps
+    })
+  }
+  return out
+}
+
+function normalizePinnedList(value, fallbackPins, validFolderIds) {
   var source = Array.isArray(value) ? value : (Array.isArray(fallbackPins) ? fallbackPins : [])
+  var folderMap = null
+  if (validFolderIds && typeof validFolderIds === "object") {
+    folderMap = {}
+    if (Array.isArray(validFolderIds)) {
+      for (var k = 0; k < validFolderIds.length; k++) folderMap[validFolderIds[k]] = true
+    } else {
+      for (var fid in validFolderIds) {
+        if (Object.prototype.hasOwnProperty.call(validFolderIds, fid) && validFolderIds[fid]) {
+          folderMap[fid] = true
+        }
+      }
+    }
+  }
   var out = []
   var seen = {}
   for (var i = 0; i < source.length; i++) {
-    var id = normalizeDesktopId(source[i])
+    var raw = source[i]
+    var rawStr = String(raw === undefined || raw === null ? "" : raw).trim()
+    if (rawStr.indexOf(FOLDER_PREFIX) === 0) {
+      if (!isFolderToken(rawStr)) continue
+      var tokenId = folderIdFromToken(rawStr)
+      if (folderMap && !folderMap[tokenId]) continue
+      var token = FOLDER_PREFIX + tokenId
+      if (!seen[token]) {
+        seen[token] = true
+        out.push(token)
+      }
+      continue
+    }
+    var id = normalizeDesktopId(raw)
     if (id && !seen[id]) {
       seen[id] = true
       out.push(id)
@@ -114,6 +203,11 @@ function normalizeConfig(raw, fallbackPins) {
   var apps = (src.apps && typeof src.apps === "object") ? src.apps : {}
   var nowPlaying = (src.nowPlaying && typeof src.nowPlaying === "object") ? src.nowPlaying : {}
   var trash = (src.trash && typeof src.trash === "object") ? src.trash : {}
+  var normalizedFolders = normalizeFolders(apps.folders)
+  var validFolderIds = {}
+  for (var fi = 0; fi < normalizedFolders.length; fi++) {
+    validFolderIds[normalizedFolders[fi].id] = true
+  }
 
   return {
     version: 1,
@@ -140,7 +234,8 @@ function normalizeConfig(raw, fallbackPins) {
       action: pickEnum(search.action, SEARCH_ACTIONS, DEFAULTS.search.action)
     },
     apps: {
-      pinned: normalizePinnedList(apps.pinned, fallbackPins),
+      pinned: normalizePinnedList(apps.pinned, fallbackPins, validFolderIds),
+      folders: normalizedFolders,
       showUnpinned: asBool(apps.showUnpinned, DEFAULTS.apps.showUnpinned),
       showSeparator: asBool(apps.showSeparator, DEFAULTS.apps.showSeparator),
       indicatorStyle: pickEnum(apps.indicatorStyle, INDICATOR_STYLES, DEFAULTS.apps.indicatorStyle),
@@ -203,6 +298,9 @@ function resolveRadius(radiusMode, themeCornerRadius, dockThickness) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    FOLDER_PREFIX: FOLDER_PREFIX,
+    MAX_FOLDERS: MAX_FOLDERS,
+    MAX_FOLDER_APPS: MAX_FOLDER_APPS,
     POSITIONS: POSITIONS,
     VISIBILITIES: VISIBILITIES,
     MONITORS: MONITORS,
@@ -221,6 +319,11 @@ if (typeof module !== "undefined") {
     isVertical: isVertical,
     resolveRadius: resolveRadius,
     normalizeDesktopId: normalizeDesktopId,
+    isFolderToken: isFolderToken,
+    folderIdFromToken: folderIdFromToken,
+    normalizeFolderId: normalizeFolderId,
+    normalizeFolderName: normalizeFolderName,
+    normalizeFolders: normalizeFolders,
     normalizePinnedList: normalizePinnedList
   }
 }

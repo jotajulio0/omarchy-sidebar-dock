@@ -185,3 +185,84 @@ test("shouldAutohide keeps always-visible dock shown when window is maximized", 
   assert.equal(DockModel.shouldAutohide("dodge-maximized", true, 0), false)
   assert.equal(DockModel.shouldAutohide("dodge-maximized", true, 1), true)
 })
+
+test("reorderVisiblePins and pinAtVisibleIndex map visible indices across hidden pins and folders", () => {
+  const raw = ["hidden1", "a", "folder:f-1", "hidden2", "b", "c"]
+  const vis = ["a", "folder:f-1", "b", "c"]
+
+  // Dragging "a" (0) right past "b" (2) inserts after "b"
+  assert.deepEqual(
+    DockModel.reorderVisiblePins(raw, vis, 0, 2),
+    ["hidden1", "folder:f-1", "hidden2", "b", "a", "c"]
+  )
+  // Dragging "c" (3) left to "folder:f-1" (1) inserts before "folder:f-1"
+  assert.deepEqual(
+    DockModel.reorderVisiblePins(raw, vis, 3, 1),
+    ["hidden1", "a", "c", "folder:f-1", "hidden2", "b"]
+  )
+  // Inserting a new unpinned app before visible index 1 ("folder:f-1")
+  assert.deepEqual(
+    DockModel.pinAtVisibleIndex(raw, vis, "zed.desktop", 1),
+    ["hidden1", "a", "zed", "folder:f-1", "hidden2", "b", "c"]
+  )
+  // Moving past end appends
+  assert.deepEqual(
+    DockModel.pinAtVisibleIndex(raw, vis, "a", 10),
+    ["hidden1", "folder:f-1", "hidden2", "b", "c", "a"]
+  )
+})
+
+test("cleanDesktopCommand strips freedesktop field codes and dangling --", () => {
+  assert.deepEqual(DockModel.cleanDesktopCommand(["brave-origin", "%U"]), ["brave-origin"])
+  assert.deepEqual(DockModel.cleanDesktopCommand(["brave-origin", "--incognito"]), ["brave-origin", "--incognito"])
+  assert.deepEqual(DockModel.cleanDesktopCommand(["Telegram", "--", "%U"]), ["Telegram"])
+  assert.deepEqual(DockModel.cleanDesktopCommand(["zeditor", "--new", "%U"]), ["zeditor", "--new"])
+  assert.equal(DockModel.hasNewWindowAction([{ id: "new-window", name: "New Window" }]), true)
+  assert.equal(DockModel.hasNewWindowAction([{ id: "incognito", name: "New Incognito Window" }]), false)
+})
+
+test("buildSplitItems claims folder member windows and avoids unpinned duplication", () => {
+  const folders = [
+    { id: "f-1", name: "Creative", apps: ["gimp", "inkscape"] }
+  ]
+  const windows = [
+    { key: "gimp", hasEntry: true, workspaceId: 1, address: "0x1", focused: true, title: "Canvas" },
+    { key: "kitty", hasEntry: true, workspaceId: 1, address: "0x2", focused: false, title: "Shell" }
+  ]
+  const split = DockModel.buildSplitItems(["brave-origin", "folder:f-1"], windows, true, folders)
+  assert.equal(split.pinned.length, 2)
+  assert.equal(split.pinned[1].isFolder, true)
+  assert.equal(split.pinned[1].folderName, "Creative")
+  assert.equal(split.pinned[1].running, true)
+  assert.equal(split.pinned[1].focused, true)
+  assert.equal(split.pinned[1].memberSummary.gimp.running, true)
+  assert.equal(split.pinned[1].memberSummary.gimp.focused, true)
+  assert.equal(split.pinned[1].memberSummary.inkscape.running, false)
+  // gimp is claimed by folder:f-1 so only kitty appears in unpinned
+  assert.deepEqual(split.unpinned.map((i) => i.key), ["kitty"])
+})
+
+test("folder CRUD helpers create, rename, add/remove apps, ungroup, and delete", () => {
+  const created = DockModel.createFolder(["a", "b", "c"], [], "Creative", ["b.desktop"], -1, "b")
+  assert.equal(created.folderId, "f-1")
+  assert.deepEqual(created.pinned, ["a", "folder:f-1", "c"])
+  assert.deepEqual(created.folders[0], { id: "f-1", name: "Creative", apps: ["b"] })
+
+  const added = DockModel.addAppToFolder(created.pinned, created.folders, "f-1", "c", true)
+  assert.deepEqual(added.pinned, ["a", "folder:f-1"])
+  assert.deepEqual(added.folders[0].apps, ["b", "c"])
+
+  const renamed = DockModel.renameFolder(added.folders, "f-1", "Design")
+  assert.equal(renamed[0].name, "Design")
+
+  const removed = DockModel.removeAppFromFolder(renamed, "f-1", "b")
+  assert.deepEqual(removed[0].apps, ["c"])
+
+  const ungrouped = DockModel.ungroupFolder(added.pinned, added.folders, "f-1")
+  assert.deepEqual(ungrouped.pinned, ["a", "b", "c"])
+  assert.equal(ungrouped.folders.length, 0)
+
+  const deleted = DockModel.deleteFolder(added.pinned, added.folders, "f-1")
+  assert.deepEqual(deleted.pinned, ["a"])
+  assert.equal(deleted.folders.length, 0)
+})
