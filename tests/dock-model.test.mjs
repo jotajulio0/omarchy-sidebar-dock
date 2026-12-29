@@ -1,0 +1,93 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import DockModel from "../model/DockModel.js"
+
+test("buildSplitItems separates pinned apps from unpinned running apps", () => {
+  const windows = [
+    { key: "firefox", hasEntry: true, workspaceId: 1, focused: true, minimized: false },
+    { key: "spotify", hasEntry: true, workspaceId: 2, focused: false, minimized: false },
+    { key: "kitty", hasEntry: true, workspaceId: 1, focused: false, minimized: false },
+    { key: "hidden-helper", hasEntry: false, workspaceId: 1, focused: false, minimized: false },
+    { key: "scratch", hasEntry: true, workspaceId: -99, focused: false, minimized: false },
+    { key: "min-app", hasEntry: false, workspaceId: -98, focused: false, minimized: true }
+  ]
+
+  const split = DockModel.buildSplitItems(["firefox", "code"], windows, true)
+  assert.deepEqual(split.pinned.map((i) => i.key), ["firefox", "code"])
+  assert.equal(split.pinned[0].running, true)
+  assert.equal(split.pinned[0].focused, true)
+  assert.equal(split.pinned[1].running, false)
+  assert.equal(split.pinned[1].windowCount, 0)
+
+  assert.deepEqual(split.unpinned.map((i) => i.key), ["spotify", "kitty", "min-app"])
+  assert.equal(DockModel.hasSeparator(split.pinned.length, split.unpinned.length, true), true)
+  assert.equal(DockModel.hasSeparator(split.pinned.length, split.unpinned.length, false), false)
+  assert.equal(DockModel.hasSeparator(2, 0, true), false)
+})
+
+test("buildSplitItems omits unpinned running apps when showUnpinned is false", () => {
+  const split = DockModel.buildSplitItems(
+    ["firefox"],
+    [{ key: "spotify", hasEntry: true, workspaceId: 1 }],
+    false
+  )
+  assert.equal(split.pinned.length, 1)
+  assert.equal(split.unpinned.length, 0)
+})
+
+test("claimingEntryId matches terminal --app-id and org.omarchy.* entries", () => {
+  const entries = [
+    { id: "btop", execString: "ghostty --app-id=custom.btop -e btop", runInTerminal: false },
+    { id: "nvim", command: ["/usr/bin/nvim"], runInTerminal: true }
+  ]
+  assert.equal(DockModel.claimingEntryId("custom.btop", entries), "btop")
+  assert.equal(DockModel.claimingEntryId("org.omarchy.nvim", entries), "nvim")
+  assert.equal(DockModel.claimingEntryId("unknown.app", entries), "")
+})
+
+test("webAppEntryId matches chrome host prefix", () => {
+  const entries = [{ id: "mail", startupClass: "chrome-mail.example.com__-Default" }]
+  assert.equal(DockModel.webAppEntryId("chrome-mail.example.com__compose", entries), "mail")
+  assert.equal(DockModel.webAppEntryId("chrome-other.example.com__home", entries), "")
+})
+
+test("reorderPins, pinAt, and unpin behave cleanly", () => {
+  assert.deepEqual(DockModel.reorderPins(["a", "b", "c"], 0, 2), ["b", "c", "a"])
+  assert.deepEqual(DockModel.reorderPins(["a", "b", "c"], 2, 0), ["c", "a", "b"])
+  assert.deepEqual(DockModel.pinAt(["a", "b"], "c", 1), ["a", "c", "b"])
+  assert.deepEqual(DockModel.pinAt(["a", "b", "c"], "c", 0), ["c", "a", "b"])
+  assert.deepEqual(DockModel.unpin(["a", "b", "c"], "b.desktop"), ["a", "c"])
+})
+
+test("pickWindow prioritizes current workspace, then minimized, then cycles", () => {
+  const windows = [
+    { workspaceId: 2, minimized: false, focused: false },
+    { workspaceId: 1, minimized: false, focused: true },
+    { workspaceId: 3, minimized: true, focused: false },
+    { workspaceId: 1, minimized: false, focused: false }
+  ]
+  // Index 1 (ws 1) is focused -> cycles to next ws 1 window (index 3)
+  assert.equal(DockModel.pickWindow(windows, 1), 3)
+
+  // On ws 4 with no window there and none focused -> minimized (index 2) comes first
+  const unfocused = windows.map((w) => ({ ...w, focused: false }))
+  assert.equal(DockModel.pickWindow(unfocused, 4), 2)
+})
+
+test("magnifyScale computes symmetric raised-cosine bell curve", () => {
+  assert.equal(DockModel.magnifyScale(100, 100, 40, true, 1.5, 2.5), 1.5)
+  const left = DockModel.magnifyScale(60, 100, 40, true, 1.5, 2.5)
+  const right = DockModel.magnifyScale(140, 100, 40, true, 1.5, 2.5)
+  assert.equal(left, right)
+  assert.ok(left > 1.0 && left < 1.5)
+  assert.equal(DockModel.magnifyScale(200, 100, 40, true, 1.5, 2.5), 1.0)
+  assert.equal(DockModel.magnifyScale(100, 100, 40, false, 1.5, 2.5), 1.0)
+  assert.equal(DockModel.magnifyScale(100, -1, 40, true, 1.5, 2.5), 1.0)
+})
+
+test("sanitizePlainText strips control chars, bounds length, and preserves literal markup", () => {
+  const payload = "App\u0007\n<img src=x onerror=alert(1)>"
+  const clean = DockModel.sanitizePlainText(payload, 100)
+  assert.equal(clean, "App <img src=x onerror=alert(1)>")
+  assert.equal(DockModel.sanitizePlainText("a".repeat(20), 10).length, 10)
+})
