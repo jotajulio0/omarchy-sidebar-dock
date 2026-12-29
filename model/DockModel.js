@@ -322,6 +322,19 @@ function magnifyScale(slotCenter, pointerCoord, slotStep, enabled, maxScale, rad
   return 1.0 + (cap - 1.0) * weight
 }
 
+// Maps a live pointer coordinate inside the expanded app strip back into the
+// un-magnified rest coordinate space so hovering the outer edge never oscillates.
+function mapPointerToRest(pointerCoord, liveStart, liveEnd, restStart, restEnd) {
+  if (!isFinite(pointerCoord) || !isFinite(liveStart) || !isFinite(liveEnd)) return -1
+  if (!isFinite(restStart) || !isFinite(restEnd)) return -1
+  if (liveEnd <= liveStart || restEnd <= restStart) return -1
+  if (pointerCoord < liveStart || pointerCoord > liveEnd) return -1
+  var t = (pointerCoord - liveStart) / (liveEnd - liveStart)
+  if (t < 0) t = 0
+  else if (t > 1) t = 1
+  return restStart + t * (restEnd - restStart)
+}
+
 function sanitizePlainText(value, maxLen) {
   var limit = maxLen && maxLen > 0 ? maxLen : 160
   var text = String(value === undefined || value === null ? "" : value)
@@ -352,6 +365,7 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pickWindow: pickWindow,
     magnifyScale: magnifyScale,
+    mapPointerToRest: mapPointerToRest,
     sanitizePlainText: sanitizePlainText
   }
 }

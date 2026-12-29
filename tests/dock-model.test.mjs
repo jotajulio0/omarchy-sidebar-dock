@@ -152,3 +152,12 @@ test("isActiveMediaApp suppresses title pill only when matching media is activel
   }
   assert.equal(DockModel.isActiveMediaApp(browser, "Brave Origin", webMedia, true), true)
 })
+
+test("mapPointerToRest maps live app-strip coordinates cleanly into rest space", () => {
+  assert.equal(DockModel.mapPointerToRest(40, 40, 240, 40, 200), 40)
+  assert.equal(DockModel.mapPointerToRest(240, 40, 240, 40, 200), 200)
+  assert.equal(DockModel.mapPointerToRest(140, 40, 240, 40, 200), 120)
+  assert.equal(DockModel.mapPointerToRest(39, 40, 240, 40, 200), -1)
+  assert.equal(DockModel.mapPointerToRest(241, 40, 240, 40, 200), -1)
+  assert.equal(DockModel.mapPointerToRest(100, 40, 40, 40, 200), -1)
+})
