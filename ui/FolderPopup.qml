@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../model/ConfigModel.js" as ConfigModel
 import "../model/DockModel.js" as DockModel
 
 // Lazy-loaded Sidebar-style App Folder popover overlay.
@@ -27,7 +28,19 @@ PanelWindow {
   readonly property var memberApps: (folderDef && Array.isArray(folderDef.apps)) ? folderDef.apps : []
   readonly property var memberSummary: (folderItem && folderItem.memberSummary) ? folderItem.memberSummary : ({})
   readonly property string position: dock ? dock.dockConfig.position : "bottom"
+  readonly property var appearance: dock ? dock.dockConfig.appearance : ConfigModel.DEFAULTS.appearance
   readonly property int gridCols: memberApps.length > 6 ? 4 : 3
+  readonly property color surfaceColor: {
+    var mode = appearance.background
+    if (mode === "opaque") return Commons.Color.popups.background
+    if (mode === "none") return Util.alpha(Commons.Color.background, 0.55)
+    return Util.alpha(Commons.Color.background, Math.max(0.36, appearance.opacity))
+  }
+  readonly property int surfaceRadius: {
+    if (appearance.radiusMode === "sharp") return 0
+    if (appearance.radiusMode === "theme") return Style.cornerRadius
+    return Math.max(Style.cornerRadius, Style.space(14))
+  }
 
   // Candidate apps built lazily only when Edit Mode is open.
   readonly property var addCandidates: {
@@ -102,7 +115,7 @@ PanelWindow {
 
   color: "transparent"
   visible: true
-  WlrLayershell.namespace: "omarchy-keyboard-panel"
+  WlrLayershell.namespace: "omarchy-dock"
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
   exclusionMode: ExclusionMode.Ignore
@@ -135,19 +148,21 @@ PanelWindow {
     onClicked: win.closePopup()
   }
 
-  // Anchored Sidebar-style folder card.
-  BorderSurface {
+  // Anchored Sidebar-style folder card matching the dock's glass/theme surface.
+  Rectangle {
     id: card
 
-    readonly property int tileWidth: Style.space(86)
+    readonly property int padH: Style.space(16)
+    readonly property int padV: Style.space(14)
+    readonly property int tileWidth: Style.space(96)
     readonly property int tileGap: Style.space(10)
     readonly property int contentW: Math.max(
-      Style.space(288),
+      Style.space(312),
       win.gridCols * tileWidth + (win.gridCols - 1) * tileGap
     )
 
-    width: Math.min(parent.width - 24, contentW + contentLeftInset + contentRightInset + Style.space(32))
-    height: Math.min(parent.height - 24, cardCol.implicitHeight + contentTopInset + contentBottomInset + Style.space(28))
+    width: Math.min(parent.width - 24, contentW + padH * 2)
+    height: Math.min(parent.height - 24, cardCol.implicitHeight + padV * 2)
 
     readonly property real anchorCoord: (win.popupState && win.popupState.anchorCoord >= 0)
       ? Number(win.popupState.anchorCoord)
@@ -167,10 +182,10 @@ PanelWindow {
       return Math.max(12, Math.min(parent.height - height - 12, Math.round(anchorCoord - height / 2)))
     }
 
-    radius: Style.cornerRadius > 0 ? Math.max(Style.cornerRadius, Style.space(12)) : 0
-    color: Commons.Color.popups.background
-    borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
-    padding: 0
+    radius: win.surfaceRadius
+    color: win.surfaceColor
+    border.width: win.appearance.showBorder && win.appearance.background !== "none" ? 1 : 0
+    border.color: Util.alpha(Commons.Color.foreground, 0.16)
     opacity: win.shown ? 1.0 : 0.0
     scale: win.shown ? 1.0 : 0.96
     transformOrigin: win.position === "top" ? Item.Top
@@ -193,9 +208,9 @@ PanelWindow {
 
     Column {
       id: cardCol
-      x: card.contentLeftInset + Style.space(16)
-      y: card.contentTopInset + Style.space(14)
-      width: card.width - card.contentLeftInset - card.contentRightInset - Style.space(32)
+      x: card.padH
+      y: card.padV
+      width: card.width - card.padH * 2
       spacing: Style.space(14)
 
       // Header: stacked-layers icon + folder title (or rename input) + circular edit toggle.
@@ -209,7 +224,7 @@ PanelWindow {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(20)
           height: Style.space(20)
-          property color strokeColor: Commons.Color.popups.text
+          property color strokeColor: Commons.Color.foreground
           onStrokeColorChanged: requestPaint()
           onPaint: {
             var ctx = getContext("2d")
@@ -252,7 +267,7 @@ PanelWindow {
           anchors.verticalCenter: parent.verticalCenter
           elide: Text.ElideRight
           text: win.folderName
-          color: Commons.Color.popups.text
+          color: Commons.Color.foreground
           font.pixelSize: Style.font.heading
           font.bold: true
         }
@@ -267,20 +282,20 @@ PanelWindow {
           anchors.verticalCenter: parent.verticalCenter
           implicitHeight: Style.space(28)
           placeholderText: win.tr("folder.namePlaceholder")
-          color: Commons.Color.popups.text
-          placeholderTextColor: Util.alpha(Commons.Color.popups.text, 0.45)
+          color: Commons.Color.foreground
+          placeholderTextColor: Util.alpha(Commons.Color.foreground, 0.45)
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           maximumLength: 40
           leftPadding: Style.space(8)
           rightPadding: Style.space(8)
           background: Rectangle {
-            radius: Style.cornerRadius > 0 ? Math.min(8, Style.cornerRadius) : 0
+            radius: win.surfaceRadius > 0 ? Math.min(8, win.surfaceRadius) : 0
             color: Util.alpha(Commons.Color.foreground, 0.08)
             border.width: 1
             border.color: nameInput.activeFocus
               ? Commons.Color.accent
-              : Util.alpha(Commons.Color.popups.border, 0.35)
+              : Util.alpha(Commons.Color.foreground, 0.22)
           }
           onAccepted: win.commitRename()
           onTextEdited: {
@@ -299,19 +314,17 @@ PanelWindow {
           height: Style.space(28)
           radius: width / 2
           color: editMouse.containsMouse
-            ? Util.alpha(Commons.Color.accent, win.editMode ? 0.30 : 0.20)
-            : Util.alpha(Commons.Color.foreground, win.editMode ? 0.16 : 0.08)
+            ? Util.alpha(Commons.Color.accent, win.editMode ? 0.28 : 0.24)
+            : Util.alpha(Commons.Color.accent, win.editMode ? 0.22 : 0.14)
           border.width: 1
-          border.color: win.editMode
-            ? Util.alpha(Commons.Color.accent, 0.65)
-            : Util.alpha(Commons.Color.foreground, 0.22)
+          border.color: Util.alpha(Commons.Color.accent, win.editMode ? 0.55 : 0.36)
 
           Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
           PlainText {
             anchors.centerIn: parent
             text: win.editMode ? "✓" : "✎"
-            color: win.editMode ? Commons.Color.accent : Commons.Color.popups.text
+            color: win.editMode ? Commons.Color.accent : Commons.Color.foreground
             font.pixelSize: Style.font.body
           }
 
@@ -334,7 +347,7 @@ PanelWindow {
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
         text: win.tr("folder.empty")
-        color: Util.alpha(Commons.Color.popups.text, 0.55)
+        color: Util.alpha(Commons.Color.foreground, 0.55)
         font.pixelSize: Style.font.caption
         topPadding: Style.space(10)
         bottomPadding: Style.space(10)
@@ -364,10 +377,12 @@ PanelWindow {
 
             Rectangle {
               anchors.fill: parent
-              radius: Style.cornerRadius > 0 ? Math.min(10, Style.cornerRadius) : 0
+              radius: win.surfaceRadius > 0 ? Math.min(10, win.surfaceRadius) : 0
               color: tileMouse.containsMouse && !win.editMode
-                ? Util.alpha(Commons.Color.foreground, 0.10)
+                ? Util.alpha(Commons.Color.accent, 0.20)
                 : "transparent"
+              border.width: tileMouse.containsMouse && !win.editMode ? 1 : 0
+              border.color: Util.alpha(Commons.Color.accent, 0.36)
               Behavior on color { ColorAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic } }
             }
 
@@ -393,7 +408,7 @@ PanelWindow {
               elide: Text.ElideRight
               maximumLineCount: 1
               text: tile.appLabel
-              color: Commons.Color.popups.text
+              color: Commons.Color.foreground
               font.pixelSize: Style.font.caption
             }
 
@@ -408,7 +423,7 @@ PanelWindow {
               radius: 2
               color: tile.appFocused
                 ? Commons.Color.accent
-                : Util.alpha(Commons.Color.popups.text, 0.65)
+                : Util.alpha(Commons.Color.foreground, 0.65)
             }
 
             MouseArea {
@@ -445,16 +460,16 @@ PanelWindow {
               radius: width / 2
               color: removeMouse.containsMouse
                 ? Commons.Color.accent
-                : Commons.Color.popups.background
+                : Commons.Color.background
               border.width: 1
-              border.color: Util.alpha(Commons.Color.popups.text, 0.45)
+              border.color: Util.alpha(Commons.Color.foreground, 0.35)
 
               PlainText {
                 anchors.centerIn: parent
                 text: "×"
                 color: removeMouse.containsMouse
                   ? Commons.Color.background
-                  : Commons.Color.popups.text
+                  : Commons.Color.foreground
                 font.pixelSize: Style.font.caption
                 font.bold: true
               }
@@ -482,7 +497,7 @@ PanelWindow {
         Rectangle {
           width: parent.width
           height: 1
-          color: Util.alpha(Commons.Color.popups.border, 0.25)
+          color: Util.alpha(Commons.Color.foreground, 0.16)
         }
 
         TextField {
@@ -490,19 +505,19 @@ PanelWindow {
           width: parent.width
           implicitHeight: Style.space(30)
           placeholderText: win.tr("folder.searchAdd")
-          color: Commons.Color.popups.text
-          placeholderTextColor: Util.alpha(Commons.Color.popups.text, 0.45)
+          color: Commons.Color.foreground
+          placeholderTextColor: Util.alpha(Commons.Color.foreground, 0.45)
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
           leftPadding: Style.space(10)
           rightPadding: Style.space(10)
           background: Rectangle {
-            radius: Style.cornerRadius > 0 ? Math.min(8, Style.cornerRadius) : 0
+            radius: win.surfaceRadius > 0 ? Math.min(8, win.surfaceRadius) : 0
             color: Util.alpha(Commons.Color.foreground, 0.06)
             border.width: 1
             border.color: addSearchInput.activeFocus
               ? Commons.Color.accent
-              : Util.alpha(Commons.Color.popups.border, 0.28)
+              : Util.alpha(Commons.Color.foreground, 0.20)
           }
           onTextChanged: win.addQuery = text
         }
@@ -526,8 +541,8 @@ PanelWindow {
                 required property var modelData
                 width: addListCol.width
                 height: Style.space(32)
-                radius: Style.cornerRadius > 0 ? Math.min(6, Style.cornerRadius) : 0
-                color: addRowMouse.containsMouse ? Util.alpha(Commons.Color.foreground, 0.09) : "transparent"
+                radius: win.surfaceRadius > 0 ? Math.min(6, win.surfaceRadius) : 0
+                color: addRowMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.16) : "transparent"
 
                 AppIcon {
                   id: candIcon
@@ -548,7 +563,7 @@ PanelWindow {
                   anchors.verticalCenter: parent.verticalCenter
                   elide: Text.ElideRight
                   text: modelData.name
-                  color: Commons.Color.popups.text
+                  color: Commons.Color.foreground
                   font.pixelSize: Style.font.caption
                 }
 
