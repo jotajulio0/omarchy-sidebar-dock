@@ -20,12 +20,29 @@
   "app.pin": "Pin to Dock",
   "app.unpin": "Unpin from Dock",
   "app.quit": "Quit",
+  "app.newFolderWithApp": "New Folder with App...",
+  "app.addToFolder": "Move to \"%1\"",
   "app.windowsTooltip": {
     "one": "%1",
     "other": "%1 (%2 windows)"
   },
   "app.workspaceShort": "WS %1",
   "app.minimized": "Minimized",
+
+  "folder.defaultName": "Folder",
+  "folder.newFolder": "New Folder...",
+  "folder.edit": "Edit Folder...",
+  "folder.done": "Done",
+  "folder.ungroup": "Ungroup Folder",
+  "folder.delete": "Delete Folder",
+  "folder.confirmDelete": "Confirm Delete",
+  "folder.empty": "Click edit (✎) to add apps",
+  "folder.searchAdd": "Search app to add...",
+  "folder.namePlaceholder": "Folder name",
+  "folder.appsTooltip": {
+    "one": "%1 (%2 app)",
+    "other": "%1 (%2 apps)"
+  },
 
   "menu.settings": "Dock Settings...",
   "menu.openTrash": "Open Trash",

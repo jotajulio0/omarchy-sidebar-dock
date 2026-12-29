@@ -24,8 +24,10 @@ Item {
 
   // Lazy-loaded settings window state (0 scene-graph memory when closed).
   property bool settingsOpen: false
-  // Optional quick search popup screen name (null when closed).
+  // Optional quick search popup screen name (empty when closed).
   property string searchPopupScreen: ""
+  // Lazy-loaded open folder popover state ({ folderId, screenName, anchorCoord, dockEdgeOffset, editMode } or null).
+  property var openFolderState: null
 
   // Shared translations loaded from i18n/*.json.
   Commons.Translations {
@@ -90,7 +92,13 @@ Item {
 
   readonly property var splitState: {
     var _appsRev = DesktopEntries.applications.values.length
+    var folders = dockConfig.apps.folders || []
+    var folderExists = {}
+    for (let fi = 0; fi < folders.length; fi++) {
+      if (folders[fi] && folders[fi].id) folderExists[folders[fi].id] = true
+    }
     var pinnedIds = (dockConfig.apps.pinned || []).filter(function(id) {
+      if (DockModel.isFolderKey(id)) return !!folderExists[DockModel.folderIdFromKey(id)]
       return !!DesktopEntries.byId(id)
     })
 
@@ -117,7 +125,7 @@ Item {
       })
     }
 
-    return DockModel.buildSplitItems(pinnedIds, windows, dockConfig.apps.showUnpinned)
+    return DockModel.buildSplitItems(pinnedIds, windows, dockConfig.apps.showUnpinned, folders)
   }
 
   readonly property var pinnedItems: splitState.pinned
@@ -244,6 +252,45 @@ Item {
     return ""
   }
 
+  function actionsForKey(key) {
+    if (DockModel.isFolderKey(key)) return []
+    var entry = entryForKey(key)
+    if (!entry) return []
+    var raw = entry.actions
+    var list = Array.isArray(raw) ? raw : (raw && raw.values ? raw.values : [])
+    var out = []
+    for (let i = 0; i < list.length && out.length < 6; i++) {
+      const act = list[i]
+      if (!act) continue
+      const label = DockModel.sanitizePlainText(act.name || act.id || "", 60)
+      if (!label) continue
+      out.push({
+        id: String(act.id || ""),
+        name: label,
+        command: act.command || [],
+        actionObj: act
+      })
+    }
+    return out
+  }
+
+  function executeDesktopAction(key, action) {
+    if (!action) return
+    var current = root.itemsByKey[key]
+    var next = Object.assign({}, root.launches)
+    next[key] = { at: Date.now(), windows: current ? current.windowCount : 0 }
+    root.launches = next
+
+    var cleanCmd = DockModel.cleanDesktopCommand(action.command)
+    if (cleanCmd.length > 0) {
+      Util.execArgv(["uwsm-app", "--"].concat(cleanCmd))
+      return
+    }
+    if (action.actionObj && typeof action.actionObj.execute === "function") {
+      action.actionObj.execute()
+    }
+  }
+
   function launchKey(key) {
     var entry = entryForKey(key)
     if (!entry) return
@@ -364,26 +411,140 @@ Item {
     }
   }
 
-  // Pinning & drag-and-drop helpers.
+  function activateAppByKey(appKey) {
+    var resolved = resolveDesktopId(appKey)
+    if (!resolved) return
+    var item = root.itemsByKey[resolved]
+    if (item && item.running) {
+      activateItem(item)
+      return
+    }
+    for (let i = 0; i < root.pinnedItems.length; i++) {
+      const pe = root.pinnedItems[i]
+      if (!pe || !pe.isFolder || !pe.memberWindows) continue
+      const wins = pe.memberWindows[resolved]
+      if (wins && wins.length > 0) {
+        const monitor = Hyprland.focusedMonitor
+        const workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+        const index = DockModel.pickWindow(wins, workspaceId)
+        if (index >= 0) {
+          bringForward(wins[index])
+          return
+        }
+      }
+    }
+    launchKey(resolved)
+  }
+
+  // Pinning, folders & drag-and-drop helpers.
+  function visiblePinnedKeys() {
+    var out = []
+    for (let i = 0; i < root.pinnedItems.length; i++) {
+      out.push(root.pinnedItems[i].key)
+    }
+    return out
+  }
+
   function isPinned(key) {
-    var resolved = resolveDesktopId(key)
+    var resolved = DockModel.isFolderKey(key) ? String(key).trim() : resolveDesktopId(key)
     return (dockConfig.apps.pinned || []).indexOf(resolved) >= 0
   }
 
   function pinKey(key, index) {
-    var next = DockModel.pinAt(dockConfig.apps.pinned || [], resolveDesktopId(key), index)
+    var resolved = DockModel.isFolderKey(key) ? String(key).trim() : resolveDesktopId(key)
+    var next = DockModel.pinAtVisibleIndex(dockConfig.apps.pinned || [], visiblePinnedKeys(), resolved, index)
     dockConfig.setPinned(next)
   }
 
   function unpinKey(key) {
-    var next = DockModel.unpin(dockConfig.apps.pinned || [], resolveDesktopId(key))
+    var resolved = DockModel.isFolderKey(key) ? String(key).trim() : resolveDesktopId(key)
+    var next = DockModel.unpin(dockConfig.apps.pinned || [], resolved)
     dockConfig.setPinned(next)
   }
 
   function reorderPin(fromIndex, toIndex) {
     if (fromIndex === toIndex) return
-    var next = DockModel.reorderPins(dockConfig.apps.pinned || [], fromIndex, toIndex)
+    var next = DockModel.reorderVisiblePins(dockConfig.apps.pinned || [], visiblePinnedKeys(), fromIndex, toIndex)
     dockConfig.setPinned(next)
+  }
+
+  function folderById(folderId) {
+    var list = dockConfig.apps.folders || []
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === folderId) return list[i]
+    }
+    return null
+  }
+
+  function folderItemById(folderId) {
+    return root.itemFor(DockModel.folderKey(folderId))
+  }
+
+  function createFolder(name, initialApps, insertIndex, replaceAppKey) {
+    var res = DockModel.createFolder(
+      dockConfig.apps.pinned || [],
+      dockConfig.apps.folders || [],
+      name || tr("folder.defaultName"),
+      initialApps || [],
+      insertIndex,
+      replaceAppKey ? resolveDesktopId(replaceAppKey) : ""
+    )
+    dockConfig.setAppsState(res.pinned, res.folders)
+    return res.folderId
+  }
+
+  function renameFolder(folderId, newName) {
+    var nextFolders = DockModel.renameFolder(dockConfig.apps.folders || [], folderId, newName)
+    dockConfig.setAppsState(dockConfig.apps.pinned || [], nextFolders)
+  }
+
+  function addAppToFolder(folderId, appKey, removeStandalonePin) {
+    var res = DockModel.addAppToFolder(
+      dockConfig.apps.pinned || [],
+      dockConfig.apps.folders || [],
+      folderId,
+      resolveDesktopId(appKey),
+      removeStandalonePin !== false
+    )
+    dockConfig.setAppsState(res.pinned, res.folders)
+  }
+
+  function removeAppFromFolder(folderId, appKey) {
+    var nextFolders = DockModel.removeAppFromFolder(dockConfig.apps.folders || [], folderId, resolveDesktopId(appKey))
+    dockConfig.setAppsState(dockConfig.apps.pinned || [], nextFolders)
+  }
+
+  function ungroupFolder(folderId) {
+    if (root.openFolderState && root.openFolderState.folderId === folderId) root.closeFolderPopup()
+    var res = DockModel.ungroupFolder(dockConfig.apps.pinned || [], dockConfig.apps.folders || [], folderId)
+    dockConfig.setAppsState(res.pinned, res.folders)
+  }
+
+  function deleteFolder(folderId) {
+    if (root.openFolderState && root.openFolderState.folderId === folderId) root.closeFolderPopup()
+    var res = DockModel.deleteFolder(dockConfig.apps.pinned || [], dockConfig.apps.folders || [], folderId)
+    dockConfig.setAppsState(res.pinned, res.folders)
+  }
+
+  function openFolderPopup(folderId, screenName, anchorCoord, dockEdgeOffset, editMode) {
+    if (!folderId) return
+    if (root.openFolderState && root.openFolderState.folderId === folderId && !editMode) {
+      root.openFolderState = null
+      return
+    }
+    root.settingsOpen = false
+    root.searchPopupScreen = ""
+    root.openFolderState = {
+      folderId: String(folderId),
+      screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
+      anchorCoord: isFinite(anchorCoord) ? Number(anchorCoord) : -1,
+      dockEdgeOffset: isFinite(dockEdgeOffset) ? Number(dockEdgeOffset) : 64,
+      editMode: !!editMode
+    }
+  }
+
+  function closeFolderPopup() {
+    root.openFolderState = null
   }
 
   function screenByName(name) {
@@ -400,6 +561,7 @@ Item {
   function triggerSearch(screenName) {
     if (dockConfig.search.action === "popup") {
       root.settingsOpen = false
+      root.openFolderState = null
       if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
       else root.searchPopupScreen = String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : ""))
       return
@@ -415,6 +577,7 @@ Item {
   // Settings window lifecycle.
   function openSettings() {
     root.searchPopupScreen = ""
+    root.openFolderState = null
     root.settingsOpen = true
   }
 
@@ -504,6 +667,27 @@ Item {
     }
   }
 
+  // Lazy-loaded App Folder popover PanelWindow (destroys scene graph when closed).
+  Loader {
+    id: folderPopupLoader
+    active: root.openFolderState !== null
+    source: Qt.resolvedUrl("ui/FolderPopup.qml")
+    onLoaded: {
+      if (item && root.openFolderState) {
+        item.dock = root
+        item.screen = root.screenByName(root.openFolderState.screenName)
+        item.popupState = root.openFolderState
+      }
+    }
+  }
+
+  onOpenFolderStateChanged: {
+    if (folderPopupLoader.item && root.openFolderState) {
+      folderPopupLoader.item.screen = root.screenByName(root.openFolderState.screenName)
+      folderPopupLoader.item.popupState = root.openFolderState
+    }
+  }
+
   Variants {
     model: root.targetScreens
     delegate: Component {
@@ -547,6 +731,26 @@ Item {
     }
     function emptyTrash(): string {
       trashController.emptyTrash()
+      return "ok"
+    }
+    function createFolder(name: string, appsJson: string): string {
+      var apps = []
+      try {
+        const parsed = JSON.parse(appsJson || "[]")
+        if (Array.isArray(parsed)) apps = parsed
+      } catch (e) {
+        apps = []
+      }
+      return root.createFolder(name, apps)
+    }
+    function deleteFolder(folderId: string): string {
+      root.deleteFolder(folderId)
+      return "ok"
+    }
+    function openFolder(folderId: string): string {
+      if (!root.folderById(folderId)) return "not-found"
+      const mon = Hyprland.focusedMonitor
+      root.openFolderPopup(folderId, mon ? String(mon.name || "") : "", -1, 64, false)
       return "ok"
     }
     function status(): string {

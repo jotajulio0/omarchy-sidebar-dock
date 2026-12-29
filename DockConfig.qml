@@ -122,7 +122,26 @@ QtObject {
   }
 
   function setPinned(pins) {
-    queueSave(ConfigModel.setPath(data, "apps.pinned", ConfigModel.normalizePinnedList(pins, [])))
+    queueSave(ConfigModel.setPath(data, "apps.pinned", ConfigModel.normalizePinnedList(pins, [], validFolderIdsMap())))
+  }
+
+  function validFolderIdsMap() {
+    var map = {}
+    var list = (data.apps && Array.isArray(data.apps.folders)) ? data.apps.folders : []
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id) map[list[i].id] = true
+    }
+    return map
+  }
+
+  function setAppsState(pins, folders) {
+    var next = ConfigModel.normalizeConfig(Object.assign({}, data, {
+      apps: Object.assign({}, data.apps, {
+        pinned: pins,
+        folders: folders
+      })
+    }))
+    queueSave(next)
   }
 
   function resetDefaults() {
