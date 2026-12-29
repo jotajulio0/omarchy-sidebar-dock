@@ -62,7 +62,7 @@ Item {
         }
         var lines = raw.split(/\r?\n/)
         var count = 0
-        for (var i = 0; i < lines.length; i++) {
+        for (let i = 0; i < lines.length; i++) {
           if (lines[i].trim().length > 0) count += 1
         }
         root.itemCount = count

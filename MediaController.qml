@@ -49,7 +49,7 @@ Item {
   function selectPlayer(key) {
     var k = String(key || "")
     if (!k) return false
-    for (var i = 0; i < players.length; i++) {
+    for (let i = 0; i < players.length; i++) {
       if (MediaModel.playerKey(players[i]) === k) {
         preferredPlayerKey = k
         refresh()
@@ -64,7 +64,7 @@ Item {
     if (list.length <= 1) return false
     var currentKey = MediaModel.playerKey(activePlayer)
     var index = 0
-    for (var i = 0; i < list.length; i++) {
+    for (let i = 0; i < list.length; i++) {
       if (MediaModel.playerKey(list[i]) === currentKey) { index = i; break }
     }
     var next = list[(index + 1) % list.length]

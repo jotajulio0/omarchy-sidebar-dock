@@ -50,8 +50,8 @@ Item {
   readonly property var terminalEntries: {
     var values = DesktopEntries.applications.values
     var out = []
-    for (var i = 0; i < values.length; i++) {
-      var entry = values[i]
+    for (let i = 0; i < values.length; i++) {
+      const entry = values[i]
       if (entry.runInTerminal || String(entry.execString || "").indexOf("--app-id=") >= 0) {
         out.push({
           id: entry.id,
@@ -67,8 +67,8 @@ Item {
   readonly property var webAppEntries: {
     var values = DesktopEntries.applications.values
     var out = []
-    for (var i = 0; i < values.length; i++) {
-      var entry = values[i]
+    for (let i = 0; i < values.length; i++) {
+      const entry = values[i]
       if (String(entry.startupClass || "").indexOf("chrome-") === 0) {
         out.push({ id: entry.id, startupClass: entry.startupClass })
       }
@@ -96,14 +96,14 @@ Item {
 
     var windows = []
     var toplevels = Hyprland.toplevels.values
-    for (var i = 0; i < toplevels.length; i++) {
-      var hlWin = toplevels[i]
-      var wayland = hlWin.wayland
+    for (let i = 0; i < toplevels.length; i++) {
+      const hlWin = toplevels[i]
+      const wayland = hlWin.wayland
       if (!wayland || !wayland.appId) continue
-      var ws = hlWin.workspace
-      var minimized = !!ws && DockModel.isMinimizedWorkspace(ws.name)
+      const ws = hlWin.workspace
+      const minimized = !!ws && DockModel.isMinimizedWorkspace(ws.name)
       if (wayland.parent && !minimized) continue
-      var entry = root.entryForAppId(wayland.appId)
+      const entry = root.entryForAppId(wayland.appId)
       windows.push({
         key: entry ? DockModel.standInKey(entry.id, entry.categories, pinnedIds) : wayland.appId,
         hasEntry: !!entry && !entry.noDisplay,
@@ -124,8 +124,8 @@ Item {
   readonly property var unpinnedItems: splitState.unpinned
   readonly property var itemsByKey: {
     var map = {}
-    for (var i = 0; i < pinnedItems.length; i++) map[pinnedItems[i].key] = pinnedItems[i]
-    for (var j = 0; j < unpinnedItems.length; j++) map[unpinnedItems[j].key] = unpinnedItems[j]
+    for (let i = 0; i < pinnedItems.length; i++) map[pinnedItems[i].key] = pinnedItems[i]
+    for (let j = 0; j < unpinnedItems.length; j++) map[unpinnedItems[j].key] = unpinnedItems[j]
     return map
   }
 
@@ -135,10 +135,10 @@ Item {
 
   function syncListModel(model, items) {
     var keys = items.map(function(item) { return item.key })
-    for (var i = 0; i < keys.length; i++) {
+    for (let i = 0; i < keys.length; i++) {
       if (i < model.count && model.get(i).key === keys[i]) continue
-      var found = -1
-      for (var j = i + 1; j < model.count; j++) {
+      let found = -1
+      for (let j = i + 1; j < model.count; j++) {
         if (model.get(j).key === keys[i]) { found = j; break }
       }
       if (found >= 0) model.move(found, i, 1)
@@ -168,10 +168,10 @@ Item {
     var next = {}
     var changed = false
     var now = Date.now()
-    for (var key in root.launches) {
-      var info = root.launches[key]
-      var item = root.itemsByKey[key]
-      var count = item ? item.windowCount : 0
+    for (const key in root.launches) {
+      const info = root.launches[key]
+      const item = root.itemsByKey[key]
+      const count = item ? item.windowCount : 0
       if (count > info.windows || now - info.at > root.launchTimeoutMs) changed = true
       else next[key] = info
     }
@@ -228,8 +228,8 @@ Item {
   function iconForKey(key) {
     var entry = entryForKey(key)
     var candidates = DockModel.iconCandidates(entry ? entry.icon : "", key)
-    for (var i = 0; i < candidates.length; i++) {
-      var resolved = Quickshell.iconPath(candidates[i], true)
+    for (let i = 0; i < candidates.length; i++) {
+      const resolved = Quickshell.iconPath(candidates[i], true)
       if (resolved && resolved.length > 0) return resolved
     }
     return Quickshell.iconPath("application-x-executable", true)
@@ -237,8 +237,8 @@ Item {
 
   function trashIconSource(isEmpty) {
     var candidates = isEmpty ? ["user-trash", "trash-empty"] : ["user-trash-full", "trash-full", "user-trash"]
-    for (var i = 0; i < candidates.length; i++) {
-      var resolved = Quickshell.iconPath(candidates[i], true)
+    for (let i = 0; i < candidates.length; i++) {
+      const resolved = Quickshell.iconPath(candidates[i], true)
       if (resolved && resolved.length > 0) return resolved
     }
     return ""
@@ -253,7 +253,7 @@ Item {
     root.launches = next
 
     if (entry.runInTerminal) {
-      var cmd = (entry.command || []).filter(function(word) {
+      const cmd = (entry.command || []).filter(function(word) {
         return !/^%[a-zA-Z]$/.test(String(word))
       })
       if (cmd.length > 0) {
@@ -293,7 +293,7 @@ Item {
     noAnimUnsetTimer.stop()
     var addresses = _pendingNoAnimUnsets
     _pendingNoAnimUnsets = []
-    for (var i = 0; i < addresses.length; i++) {
+    for (let i = 0; i < addresses.length; i++) {
       Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "unset", window = "address:' + addresses[i] + '" })')
     }
   }
@@ -317,8 +317,8 @@ Item {
     }
     var target = 'window = "address:' + address + '"'
     if (win.minimized) {
-      var monitor = Hyprland.focusedMonitor
-      var ws = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+      const monitor = Hyprland.focusedMonitor
+      const ws = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
       if (!(ws >= 1)) return
       Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "1", ' + target + ' })')
       Hyprland.dispatch('hl.dsp.window.move({ workspace = "' + ws + '", ' + target + ' })')
@@ -330,8 +330,8 @@ Item {
   function focusPlayerWindow() {
     var entryId = mediaController.desktopEntry
     if (entryId) {
-      var normalized = DockModel.normalizeId(entryId)
-      var item = root.itemsByKey[normalized]
+      const normalized = DockModel.normalizeId(entryId)
+      const item = root.itemsByKey[normalized]
       if (item && item.running) {
         activateItem(item)
         return true
@@ -341,8 +341,8 @@ Item {
     var ident = String(mediaController.identity || "").toLowerCase()
     if (!ident) return false
     var toplevels = Hyprland.toplevels.values
-    for (var i = 0; i < toplevels.length; i++) {
-      var w = toplevels[i].wayland
+    for (let i = 0; i < toplevels.length; i++) {
+      const w = toplevels[i].wayland
       if (!w || !w.appId) continue
       if (String(w.appId).toLowerCase().indexOf(ident) >= 0) {
         bringForward({
@@ -359,7 +359,7 @@ Item {
   function quitItem(item) {
     if (!item || !item.windows) return
     var wins = item.windows.slice()
-    for (var i = 0; i < wins.length; i++) {
+    for (let i = 0; i < wins.length; i++) {
       if (wins[i].toplevel) wins[i].toplevel.close()
     }
   }
@@ -390,7 +390,7 @@ Item {
     var screens = Quickshell.screens
     if (!screens || screens.length === 0) return null
     var target = String(name || "")
-    for (var i = 0; i < screens.length; i++) {
+    for (let i = 0; i < screens.length; i++) {
       if (String(screens[i].name) === target) return screens[i]
     }
     return screens[0]
@@ -533,7 +533,7 @@ Item {
     }
     function set(path: string, valueJson: string): string {
       try {
-        var parsed = JSON.parse(valueJson)
+        const parsed = JSON.parse(valueJson)
         dockConfig.setValue(path, parsed)
         return "ok"
       } catch (e) {

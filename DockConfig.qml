@@ -56,7 +56,7 @@ QtObject {
       return
     }
     try {
-      var parsed = JSON.parse(trimmed)
+      const parsed = JSON.parse(trimmed)
       data = ConfigModel.normalizeConfig(parsed, _fallbackPins)
       loaded = true
       configChanged()
@@ -74,7 +74,7 @@ QtObject {
     var trimmed = String(rawText || "").trim()
     if (trimmed) {
       try {
-        var parsed = JSON.parse(trimmed)
+        const parsed = JSON.parse(trimmed)
         if (parsed && parsed.dock && Array.isArray(parsed.dock.pinned)) {
           _fallbackPins = ConfigModel.normalizePinnedList(parsed.dock.pinned, [])
         }
@@ -83,7 +83,7 @@ QtObject {
       }
     }
     if (!loaded) {
-      var currentRaw = String(_configFile.text() || "").trim()
+      const currentRaw = String(_configFile.text() || "").trim()
       if (!currentRaw) {
         data = ConfigModel.normalizeConfig({}, _fallbackPins)
         loaded = true
