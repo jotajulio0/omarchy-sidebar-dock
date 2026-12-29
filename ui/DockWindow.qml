@@ -618,9 +618,13 @@ PanelWindow {
     }
   }
 
-  // Hover tooltip pill.
+  // Hover tooltip pill with dynamic distance matching the hovered icon's live scale.
   Rectangle {
     id: tooltip
+    readonly property real anchorScale: (window.tooltipAnchor && window.tooltipAnchor.displayScale !== undefined)
+      ? Math.max(1.0, Number(window.tooltipAnchor.displayScale)) : 1.0
+    readonly property real dynamicLift: Math.max(0, (anchorScale - 1.0) * window.iconSize)
+
     visible: window.tooltipVisible
     z: 40
     radius: window.islandRadius > 0 ? Math.min(8, window.islandRadius) : 0
@@ -629,10 +633,12 @@ PanelWindow {
     border.color: Util.alpha(Commons.Color.tooltip.border, 0.25)
     width: tooltipLabel.implicitWidth + 16
     height: tooltipLabel.implicitHeight + 8
-    x: window.popupPosX(window.tooltipAnchor, tooltip)
+    x: window.position === "left"
+      ? island.x + island.width + dynamicLift + 8
+      : (window.position === "right" ? island.x - dynamicLift - width - 8 : window.popupPosX(window.tooltipAnchor, tooltip))
     y: window.position === "bottom"
-      ? island.y - window.magnifyOverflow - height - 6
-      : (window.position === "top" ? island.y + island.height + window.magnifyOverflow + 6 : window.popupPosY(window.tooltipAnchor, tooltip))
+      ? island.y - dynamicLift - height - 8
+      : (window.position === "top" ? island.y + island.height + dynamicLift + 8 : window.popupPosY(window.tooltipAnchor, tooltip))
 
     PlainText {
       id: tooltipLabel

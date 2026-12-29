@@ -56,9 +56,13 @@ Rectangle {
   radius: cornerRadius > 0
     ? Math.min(Math.round(implicitHeight * 0.34), Math.max(4, cornerRadius - 2))
     : 0
-  color: Util.alpha(Commons.Color.foreground, 0.08)
+  color: Util.alpha(Commons.Color.accent, cardHover.hovered ? 0.24 : 0.18)
   border.width: 1
-  border.color: Util.alpha(Commons.Color.foreground, 0.11)
+  border.color: Util.alpha(Commons.Color.accent, 0.36)
+
+  Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+
+  HoverHandler { id: cardHover }
 
   // Horizontal 3-column layout: [Art] [Title / Artist] [Prev Play/Pause Next].
   Row {
