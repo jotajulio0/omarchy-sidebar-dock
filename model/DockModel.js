@@ -247,6 +247,17 @@ function hasSeparator(firstCount, secondCount, showSeparator) {
   return showSeparator !== false && firstCount > 0 && secondCount > 0
 }
 
+// Determines whether the dock should auto-hide for the current visibility mode.
+// Only true fullscreen (mode >= 2) hides an "always" dock via PanelWindow.shown.
+function shouldAutohide(visibilityMode, occupied, fullscreenMode) {
+  var mode = String(visibilityMode || "always").trim().toLowerCase()
+  var fs = Number(fullscreenMode) || 0
+  if (mode === "hidden") return true
+  if (mode === "first-app") return !!occupied || fs === 1
+  if (mode === "dodge-maximized") return fs >= 1
+  return false
+}
+
 function reorderPins(pinnedIds, fromIndex, toIndex) {
   var list = (pinnedIds || []).slice()
   if (list.length === 0) return list
@@ -362,6 +373,7 @@ if (typeof module !== "undefined") {
     activeDotIndex: activeDotIndex,
     isActiveMediaApp: isActiveMediaApp,
     hasSeparator: hasSeparator,
+    shouldAutohide: shouldAutohide,
     reorderPins: reorderPins,
     pinAt: pinAt,
     unpin: unpin,

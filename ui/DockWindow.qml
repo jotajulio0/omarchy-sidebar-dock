@@ -58,10 +58,7 @@ PanelWindow {
   property bool _enteringMonitor: false
 
   readonly property bool shown: fullscreenMode < 2
-  readonly property bool autohide: visibilityMode === "hidden"
-    || fullscreenMode === 1
-    || (visibilityMode === "first-app" && occupied)
-    || (visibilityMode === "dodge-maximized" && fullscreenMode >= 1)
+  readonly property bool autohide: DockModel.shouldAutohide(visibilityMode, occupied, fullscreenMode)
   readonly property bool reservesSpace: shown && monitorActive && visibilityMode === "always"
 
   property bool revealed: false

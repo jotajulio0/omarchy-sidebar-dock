@@ -174,3 +174,14 @@ test("normalizeId preserves reverse-DNS IDs ending in .desktop", () => {
   assert.equal(split.pinned[0].key, "org.telegram.desktop")
   assert.equal(split.pinned[0].running, true)
 })
+
+test("shouldAutohide keeps always-visible dock shown when window is maximized", () => {
+  assert.equal(DockModel.shouldAutohide("always", false, 0), false)
+  assert.equal(DockModel.shouldAutohide("always", true, 1), false)
+  assert.equal(DockModel.shouldAutohide("hidden", false, 0), true)
+  assert.equal(DockModel.shouldAutohide("first-app", false, 0), false)
+  assert.equal(DockModel.shouldAutohide("first-app", true, 0), true)
+  assert.equal(DockModel.shouldAutohide("first-app", false, 1), true)
+  assert.equal(DockModel.shouldAutohide("dodge-maximized", true, 0), false)
+  assert.equal(DockModel.shouldAutohide("dodge-maximized", true, 1), true)
+})
