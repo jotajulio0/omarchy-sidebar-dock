@@ -142,9 +142,23 @@ PanelWindow {
     }
     return end
   }
-  readonly property bool pointerInMagnifyZone: pointerCoord >= magnifyZoneStart && pointerCoord <= magnifyZoneEnd
-  readonly property real effectivePointer: (pointerActive && !dragging && !menuOpen && magnifyCfg.enabled && pointerInMagnifyZone)
-    ? pointerCoord : -1
+  readonly property real liveAppsStart: searchBtn.visible
+    ? (window.vertical ? searchBtn.y + searchBtn.height + itemSpacing : searchBtn.x + searchBtn.width + itemSpacing)
+    : 0
+  readonly property real liveAppsEnd: {
+    var end = window.vertical ? islandContent.height : islandContent.width
+    if (nowPlayingCard.visible) {
+      end = (window.vertical ? nowPlayingCard.y : nowPlayingCard.x) - itemSpacing
+    } else if (trashSep.visible) {
+      end = (window.vertical ? trashSep.y : trashSep.x) - itemSpacing
+    } else if (trashBtn.visible) {
+      end = (window.vertical ? trashBtn.y : trashBtn.x) - itemSpacing
+    }
+    return Math.max(liveAppsStart, end)
+  }
+  readonly property real effectivePointer: (pointerActive && !dragging && !menuOpen && magnifyCfg.enabled)
+    ? DockModel.mapPointerToRest(pointerCoord, liveAppsStart, liveAppsEnd, magnifyZoneStart, magnifyZoneEnd)
+    : -1
 
   function restCenterPinned(idx) {
     var pos = magnifyZoneStart
@@ -454,6 +468,7 @@ PanelWindow {
 
       // Search trigger (excluded from magnification).
       SearchButton {
+        id: searchBtn
         visible: window.searchCfg.enabled
         dock: window.dock
         dockWindow: window
@@ -535,6 +550,7 @@ PanelWindow {
 
       // Divider before Trash.
       DockSeparator {
+        id: trashSep
         shown: window.showTrashSeparator
         vertical: window.vertical
         iconSize: window.iconSize
@@ -542,6 +558,7 @@ PanelWindow {
 
       // Functional Trash icon (excluded from magnification).
       TrashSlot {
+        id: trashBtn
         visible: window.trashCfg.enabled
         dock: window.dock
         dockWindow: window
