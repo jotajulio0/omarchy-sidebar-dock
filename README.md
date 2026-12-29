@@ -1,0 +1,138 @@
+# Omarchy Sidebar Dock
+
+A lightweight, customizable, floating-island dock plugin for [Omarchy](https://omarchy.org/) inspired by macOS Sidebar (without clock/date or volume controls).
+
+Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero extra background daemons, zero polling timers, instant live theme inheritance, and minimal RAM footprint.
+
+## Features
+
+- **Live Omarchy theme inheritance** — automatically follows `colors.toml`, `shell.toml`, dark/light modes, font family/scale, animations toggle, Hyprland blur (`omarchy-dock` layer namespace), and Hyprland `decoration:rounding` (`border-radius`) without hardcoded colors.
+- **Floating-island layout** — centered along `bottom`, `top`, `left`, or `right` edges, adapting cleanly to horizontal and vertical orientations.
+- **App search trigger** — launches `omarchy menu` by default or switches to a lazy-loaded quick search popup with keyboard navigation and pin toggles.
+- **Pinned vs. unpinned separation** — separates pinned applications from running unpinned applications with an orientation-aware divider bar, plus drag-and-drop reordering and drag-to-pin promotion.
+- **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`).
+- **Now Playing card** — MPRIS-powered media card with album art (plus app-icon fallback), scrolling track title, `Previous` / `Play-Pause` / `Next` buttons, scroll-wheel track skipping, multi-player switching, and click-to-focus player window.
+- **Functional Trash slot** — separated by a divider at the end of the dock, backed by event-driven `gio monitor trash:///`, full/empty icon state, left-click to open, and right-click with two-step confirmed Empty Trash.
+- **Lazy-loaded Settings Window** — visual customization powered by Omarchy's native `qs.Ui` components; holds zero scene-graph or Wayland surface memory when closed.
+- **IPC CLI control** — script every setting, pin, search, Trash, and status query through `omarchy-shell`.
+
+## Installation
+
+Disable the built-in dock if enabled, then install and enable this plugin:
+
+```bash
+omarchy plugin disable omarchy.dock
+omarchy plugin add https://github.com/jotajulio0/omarchy-sidebar-dock --enable --yes
+```
+
+On first run (if `~/.config/omarchy/sidebar-dock.json` does not exist), the plugin automatically imports `dock.pinned` from `~/.config/omarchy/shell.json`.
+
+## Configuration
+
+Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-reload on save:
+
+```json
+{
+  "version": 1,
+  "position": "bottom",
+  "visibility": "always",
+  "monitors": "all",
+  "appearance": {
+    "background": "glassy",
+    "opacity": 0.72,
+    "radiusMode": "theme",
+    "showBorder": true,
+    "iconSize": 38,
+    "edgeMargin": 8,
+    "itemSpacing": 4
+  },
+  "magnify": {
+    "enabled": true,
+    "scale": 1.45,
+    "radius": 2.5
+  },
+  "search": {
+    "enabled": true,
+    "action": "omarchy-menu"
+  },
+  "apps": {
+    "pinned": [],
+    "showUnpinned": true,
+    "showSeparator": true,
+    "indicatorStyle": "pill",
+    "indicatorColor": "accent"
+  },
+  "nowPlaying": {
+    "visibility": "auto",
+    "maxWidth": 220,
+    "showAlbumArt": true,
+    "scrollText": true
+  },
+  "trash": {
+    "enabled": true,
+    "showSeparator": true
+  }
+}
+```
+
+### Key options
+
+| Section | Key | Values | Description |
+| --- | --- | --- | --- |
+| Root | `position` | `bottom`, `top`, `left`, `right` | Screen edge for the floating island |
+| Root | `visibility` | `always`, `first-app`, `hidden`, `dodge-maximized` | When the dock stays visible or auto-hides |
+| Root | `monitors` | `all`, `focused`, `primary` | Which monitor(s) map a dock surface |
+| `appearance` | `background` | `glassy`, `opaque`, `auto`, `none` | Surface style; `glassy` and `auto` use Hyprland blur |
+| `appearance` | `radiusMode` | `theme`, `rounded`, `pill`, `sharp` | `theme` inherits Hyprland `decoration:rounding` directly |
+| `magnify` | `enabled` / `scale` / `radius` | `bool` / `1.0–1.8` / `1.5–4.0` | macOS-style cosine magnification wave |
+| `search` | `action` | `omarchy-menu`, `popup` | Trigger Omarchy menu or built-in quick search popup |
+| `nowPlaying` | `visibility` | `auto`, `always`, `off` | Media card display behavior |
+| `trash` | `enabled` / `showSeparator` | `bool` | XDG Trash icon and divider at the end of the dock |
+
+## CLI / IPC Reference
+
+```bash
+omarchy-shell jotajulio0.sidebar-dock toggleSettings
+omarchy-shell jotajulio0.sidebar-dock openSearch
+omarchy-shell jotajulio0.sidebar-dock pin <desktop-id>
+omarchy-shell jotajulio0.sidebar-dock unpin <desktop-id>
+omarchy-shell jotajulio0.sidebar-dock set appearance.iconSize 42
+omarchy-shell jotajulio0.sidebar-dock set magnify.scale 1.55
+omarchy-shell jotajulio0.sidebar-dock set position left
+omarchy-shell jotajulio0.sidebar-dock reset
+omarchy-shell jotajulio0.sidebar-dock emptyTrash
+omarchy-shell jotajulio0.sidebar-dock status
+```
+
+## Development & Testing
+
+```bash
+# Run pure JS model unit tests
+node --test tests/*.test.mjs
+
+# Validate plugin manifest and structure (no symlinks allowed)
+omarchy plugin validate .
+
+# Static QML lint
+/usr/lib/qt6/bin/qmllint --unqualified disable *.qml ui/*.qml
+
+# Copy local working tree into ~/.config/omarchy/plugins/ and reload
+bash scripts/install-local.sh
+
+# Inspect current omarchy-shell RAM usage (RSS, PSS, Private_Dirty)
+bash scripts/check-ram.sh
+```
+
+## Architecture & RAM Efficiency
+
+- Runs inside the single long-lived `omarchy-shell` process — no extra daemon or runtime.
+- Pure JavaScript models under `model/` isolate config normalization, window matching, drag-and-drop pinning, magnification math, and MPRIS player ranking.
+- Event-driven data sources only: `Quickshell.Hyprland`, `Quickshell.Services.Mpris`, `FileView`, and `gio monitor trash:///`.
+- `SettingsWindow.qml` and `AppSearchPopup.qml` are instantiated behind lazy `Loader`s and destroyed immediately when closed.
+- Icons and album art enforce bounded `sourceSize` values with `asynchronous: true` and `cache: true`.
+
+See [AGENTS.md](AGENTS.md) for maintainer guidelines intended for future AI coding agents.
+
+## License
+
+[MIT](LICENSE) © 2026 Júlio César
