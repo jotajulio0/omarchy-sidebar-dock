@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Widgets
 import qs.Commons
 import qs.Commons as Commons
 
@@ -74,15 +75,14 @@ Rectangle {
     spacing: root.rowGap
 
     // Column 1: Album art / player icon button (click focuses player window).
-    Rectangle {
+    ClippingRectangle {
       id: artFrame
       visible: root.showAlbumArt
       anchors.verticalCenter: parent.verticalCenter
       width: root.artSize
       height: root.artSize
-      radius: root.radius > 0 ? Math.max(4, Math.min(Math.round(root.artSize * 0.22), root.radius)) : 0
+      radius: root.radius > 0 ? Math.min(Math.round(root.artSize * 0.34), Math.max(4, root.radius - 2)) : 0
       color: Util.alpha(Commons.Color.foreground, 0.08)
-      clip: true
 
       Image {
         id: artImg
@@ -250,11 +250,10 @@ Rectangle {
     width: root.artSize
     height: root.artSize
 
-    Rectangle {
+    ClippingRectangle {
       anchors.fill: parent
-      radius: root.radius > 0 ? Math.max(4, Math.min(Math.round(root.artSize * 0.22), root.radius)) : 0
+      radius: root.radius > 0 ? Math.min(Math.round(root.artSize * 0.34), Math.max(4, root.radius - 2)) : 0
       color: Util.alpha(Commons.Color.foreground, 0.08)
-      clip: true
 
       Image {
         id: vArtImg
