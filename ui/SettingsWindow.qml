@@ -8,7 +8,8 @@ import qs.Commons as Commons
 import qs.Ui
 
 // Lazy-loaded settings window for Sidebar Dock.
-// Built entirely from Omarchy's qs.Ui kit and live theme palette.
+// Grouped card layout with left-aligned labels and right-aligned controls,
+// built from Omarchy's qs.Ui kit and live theme palette.
 PanelWindow {
   id: win
 
@@ -70,8 +71,8 @@ PanelWindow {
   BorderSurface {
     id: card
     anchors.centerIn: parent
-    width: Math.min(parent.width - 48, Style.space(520))
-    height: Math.min(parent.height - 64, Style.space(660))
+    width: Math.min(parent.width - 48, Style.space(580))
+    height: Math.min(parent.height - 64, Style.space(680))
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
@@ -126,7 +127,7 @@ PanelWindow {
 
       PanelSeparator { foreground: Commons.Color.popups.text }
 
-      // Scrollable controls with Omarchy-styled vertical scrollbar.
+      // Scrollable grouped cards with Omarchy-styled vertical scrollbar.
       Flickable {
         id: scroll
         width: parent.width
@@ -160,300 +161,313 @@ PanelWindow {
         Column {
           id: form
           width: scroll.width - (scroll.contentHeight > scroll.height ? 12 : 0)
-          spacing: Style.spacing.md
+          spacing: Style.spacing.md + 2
 
           // APPEARANCE
-          PanelSectionHeader { text: win.tr("settings.section.appearance"); foreground: Commons.Color.popups.text }
+          SettingsGroup {
+            title: win.tr("settings.section.appearance")
 
-          DropdownRow {
-            label: win.tr("settings.appearance.background")
-            value: win.cfg ? win.cfg.appearance.background : "glassy"
-            options: [
-              { value: "glassy", label: win.tr("settings.appearance.background.glassy") },
-              { value: "opaque", label: win.tr("settings.appearance.background.opaque") },
-              { value: "auto", label: win.tr("settings.appearance.background.auto") },
-              { value: "none", label: win.tr("settings.appearance.background.none") }
-            ]
-            onSelected: function(v) { win.setVal("appearance.background", v) }
+            DropdownRow {
+              label: win.tr("settings.appearance.background")
+              value: win.cfg ? win.cfg.appearance.background : "glassy"
+              options: [
+                { value: "glassy", label: win.tr("settings.appearance.background.glassy") },
+                { value: "opaque", label: win.tr("settings.appearance.background.opaque") },
+                { value: "auto", label: win.tr("settings.appearance.background.auto") },
+                { value: "none", label: win.tr("settings.appearance.background.none") }
+              ]
+              onSelected: function(v) { win.setVal("appearance.background", v) }
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.appearance.opacity")
+              displayValue: Math.round((win.cfg ? win.cfg.appearance.opacity : 0.72) * 100) + "%"
+              minimum: 0.2
+              maximum: 1.0
+              step: 0.02
+              integer: false
+              value: win.cfg ? win.cfg.appearance.opacity : 0.72
+              onValueEdited: function(v) { win.setVal("appearance.opacity", Math.round(v * 100) / 100) }
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.appearance.radiusMode")
+              value: win.cfg ? win.cfg.appearance.radiusMode : "theme"
+              options: [
+                { value: "theme", label: win.tr("settings.appearance.radiusMode.theme") },
+                { value: "rounded", label: win.tr("settings.appearance.radiusMode.rounded") },
+                { value: "pill", label: win.tr("settings.appearance.radiusMode.pill") },
+                { value: "sharp", label: win.tr("settings.appearance.radiusMode.sharp") }
+              ]
+              onSelected: function(v) { win.setVal("appearance.radiusMode", v) }
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.appearance.showBorder")
+              checked: win.cfg ? win.cfg.appearance.showBorder : true
+              onToggled: win.setVal("appearance.showBorder", !(win.cfg && win.cfg.appearance.showBorder))
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.appearance.iconSize")
+              displayValue: (win.cfg ? win.cfg.appearance.iconSize : 38) + "px"
+              minimum: 28
+              maximum: 56
+              step: 2
+              integer: true
+              value: win.cfg ? win.cfg.appearance.iconSize : 38
+              onValueEdited: function(v) { win.setVal("appearance.iconSize", Math.round(v)) }
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.appearance.edgeMargin")
+              displayValue: (win.cfg ? win.cfg.appearance.edgeMargin : 8) + "px"
+              minimum: 0
+              maximum: 24
+              step: 1
+              integer: true
+              value: win.cfg ? win.cfg.appearance.edgeMargin : 8
+              onValueEdited: function(v) { win.setVal("appearance.edgeMargin", Math.round(v)) }
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.appearance.windowGap")
+              displayValue: (win.cfg ? win.cfg.appearance.windowGap : 6) + "px"
+              minimum: 0
+              maximum: 24
+              step: 1
+              integer: true
+              value: win.cfg ? win.cfg.appearance.windowGap : 6
+              onValueEdited: function(v) { win.setVal("appearance.windowGap", Math.round(v)) }
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.appearance.itemSpacing")
+              displayValue: (win.cfg ? win.cfg.appearance.itemSpacing : 4) + "px"
+              minimum: 0
+              maximum: 12
+              step: 1
+              integer: true
+              value: win.cfg ? win.cfg.appearance.itemSpacing : 4
+              onValueEdited: function(v) { win.setVal("appearance.itemSpacing", Math.round(v)) }
+            }
           }
-
-          SliderRow {
-            label: win.tr("settings.appearance.opacity")
-            displayValue: Math.round((win.cfg ? win.cfg.appearance.opacity : 0.72) * 100) + "%"
-            minimum: 0.2
-            maximum: 1.0
-            step: 0.02
-            integer: false
-            value: win.cfg ? win.cfg.appearance.opacity : 0.72
-            onValueEdited: function(v) { win.setVal("appearance.opacity", Math.round(v * 100) / 100) }
-          }
-
-          DropdownRow {
-            label: win.tr("settings.appearance.radiusMode")
-            value: win.cfg ? win.cfg.appearance.radiusMode : "theme"
-            options: [
-              { value: "theme", label: win.tr("settings.appearance.radiusMode.theme") },
-              { value: "rounded", label: win.tr("settings.appearance.radiusMode.rounded") },
-              { value: "pill", label: win.tr("settings.appearance.radiusMode.pill") },
-              { value: "sharp", label: win.tr("settings.appearance.radiusMode.sharp") }
-            ]
-            onSelected: function(v) { win.setVal("appearance.radiusMode", v) }
-          }
-
-          ToggleRow {
-            label: win.tr("settings.appearance.showBorder")
-            checked: win.cfg ? win.cfg.appearance.showBorder : true
-            onToggled: win.setVal("appearance.showBorder", !(win.cfg && win.cfg.appearance.showBorder))
-          }
-
-          SliderRow {
-            label: win.tr("settings.appearance.iconSize")
-            displayValue: (win.cfg ? win.cfg.appearance.iconSize : 38) + "px"
-            minimum: 28
-            maximum: 56
-            step: 2
-            integer: true
-            value: win.cfg ? win.cfg.appearance.iconSize : 38
-            onValueEdited: function(v) { win.setVal("appearance.iconSize", Math.round(v)) }
-          }
-
-          SliderRow {
-            label: win.tr("settings.appearance.edgeMargin")
-            displayValue: (win.cfg ? win.cfg.appearance.edgeMargin : 8) + "px"
-            minimum: 0
-            maximum: 24
-            step: 1
-            integer: true
-            value: win.cfg ? win.cfg.appearance.edgeMargin : 8
-            onValueEdited: function(v) { win.setVal("appearance.edgeMargin", Math.round(v)) }
-          }
-
-          SliderRow {
-            label: win.tr("settings.appearance.windowGap")
-            displayValue: (win.cfg ? win.cfg.appearance.windowGap : 6) + "px"
-            minimum: 0
-            maximum: 24
-            step: 1
-            integer: true
-            value: win.cfg ? win.cfg.appearance.windowGap : 6
-            onValueEdited: function(v) { win.setVal("appearance.windowGap", Math.round(v)) }
-          }
-
-          SliderRow {
-            label: win.tr("settings.appearance.itemSpacing")
-            displayValue: (win.cfg ? win.cfg.appearance.itemSpacing : 4) + "px"
-            minimum: 0
-            maximum: 12
-            step: 1
-            integer: true
-            value: win.cfg ? win.cfg.appearance.itemSpacing : 4
-            onValueEdited: function(v) { win.setVal("appearance.itemSpacing", Math.round(v)) }
-          }
-
-          PanelSeparator { foreground: Commons.Color.popups.text }
 
           // MAGNIFICATION
-          PanelSectionHeader { text: win.tr("settings.section.magnify"); foreground: Commons.Color.popups.text }
+          SettingsGroup {
+            title: win.tr("settings.section.magnify")
 
-          ToggleRow {
-            label: win.tr("settings.magnify.enabled")
-            checked: win.cfg ? win.cfg.magnify.enabled : true
-            onToggled: win.setVal("magnify.enabled", !(win.cfg && win.cfg.magnify.enabled))
+            ToggleRow {
+              label: win.tr("settings.magnify.enabled")
+              checked: win.cfg ? win.cfg.magnify.enabled : true
+              onToggled: win.setVal("magnify.enabled", !(win.cfg && win.cfg.magnify.enabled))
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.magnify.scale")
+              displayValue: (win.cfg ? win.cfg.magnify.scale.toFixed(2) : "1.45") + "×"
+              minimum: 1.0
+              maximum: 1.8
+              step: 0.05
+              integer: false
+              value: win.cfg ? win.cfg.magnify.scale : 1.45
+              onValueEdited: function(v) { win.setVal("magnify.scale", Math.round(v * 20) / 20) }
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.magnify.radius")
+              displayValue: (win.cfg ? win.cfg.magnify.radius.toFixed(1) : "2.5")
+              minimum: 1.5
+              maximum: 4.0
+              step: 0.5
+              integer: false
+              value: win.cfg ? win.cfg.magnify.radius : 2.5
+              onValueEdited: function(v) { win.setVal("magnify.radius", Math.round(v * 2) / 2) }
+            }
           }
-
-          SliderRow {
-            label: win.tr("settings.magnify.scale")
-            displayValue: (win.cfg ? win.cfg.magnify.scale.toFixed(2) : "1.45") + "×"
-            minimum: 1.0
-            maximum: 1.8
-            step: 0.05
-            integer: false
-            value: win.cfg ? win.cfg.magnify.scale : 1.45
-            onValueEdited: function(v) { win.setVal("magnify.scale", Math.round(v * 20) / 20) }
-          }
-
-          SliderRow {
-            label: win.tr("settings.magnify.radius")
-            displayValue: (win.cfg ? win.cfg.magnify.radius.toFixed(1) : "2.5")
-            minimum: 1.5
-            maximum: 4.0
-            step: 0.5
-            integer: false
-            value: win.cfg ? win.cfg.magnify.radius : 2.5
-            onValueEdited: function(v) { win.setVal("magnify.radius", Math.round(v * 2) / 2) }
-          }
-
-          PanelSeparator { foreground: Commons.Color.popups.text }
 
           // POSITION & VISIBILITY
-          PanelSectionHeader { text: win.tr("settings.section.layout"); foreground: Commons.Color.popups.text }
+          SettingsGroup {
+            title: win.tr("settings.section.layout")
 
-          DropdownRow {
-            label: win.tr("settings.layout.position")
-            value: win.cfg ? win.cfg.position : "bottom"
-            options: win.positionOptions
-            onSelected: function(v) { win.setVal("position", v) }
+            DropdownRow {
+              label: win.tr("settings.layout.position")
+              value: win.cfg ? win.cfg.position : "bottom"
+              options: win.positionOptions
+              onSelected: function(v) { win.setVal("position", v) }
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.layout.visibility")
+              value: win.cfg ? win.cfg.visibility : "always"
+              options: [
+                { value: "always", label: win.tr("settings.layout.visibility.always") },
+                { value: "first-app", label: win.tr("settings.layout.visibility.first-app") },
+                { value: "hidden", label: win.tr("settings.layout.visibility.hidden") },
+                { value: "dodge-maximized", label: win.tr("settings.layout.visibility.dodge-maximized") }
+              ]
+              onSelected: function(v) { win.setVal("visibility", v) }
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.layout.monitors")
+              value: win.cfg ? win.cfg.monitors : "all"
+              options: [
+                { value: "all", label: win.tr("settings.layout.monitors.all") },
+                { value: "focused", label: win.tr("settings.layout.monitors.focused") },
+                { value: "primary", label: win.tr("settings.layout.monitors.primary") }
+              ]
+              onSelected: function(v) { win.setVal("monitors", v) }
+            }
           }
-
-          DropdownRow {
-            label: win.tr("settings.layout.visibility")
-            value: win.cfg ? win.cfg.visibility : "always"
-            options: [
-              { value: "always", label: win.tr("settings.layout.visibility.always") },
-              { value: "first-app", label: win.tr("settings.layout.visibility.first-app") },
-              { value: "hidden", label: win.tr("settings.layout.visibility.hidden") },
-              { value: "dodge-maximized", label: win.tr("settings.layout.visibility.dodge-maximized") }
-            ]
-            onSelected: function(v) { win.setVal("visibility", v) }
-          }
-
-          DropdownRow {
-            label: win.tr("settings.layout.monitors")
-            value: win.cfg ? win.cfg.monitors : "all"
-            options: [
-              { value: "all", label: win.tr("settings.layout.monitors.all") },
-              { value: "focused", label: win.tr("settings.layout.monitors.focused") },
-              { value: "primary", label: win.tr("settings.layout.monitors.primary") }
-            ]
-            onSelected: function(v) { win.setVal("monitors", v) }
-          }
-
-          PanelSeparator { foreground: Commons.Color.popups.text }
 
           // APPS & SEARCH
-          PanelSectionHeader { text: win.tr("settings.section.apps"); foreground: Commons.Color.popups.text }
+          SettingsGroup {
+            title: win.tr("settings.section.apps")
 
-          ToggleRow {
-            label: win.tr("settings.search.enabled")
-            checked: win.cfg ? win.cfg.search.enabled : true
-            onToggled: win.setVal("search.enabled", !(win.cfg && win.cfg.search.enabled))
+            ToggleRow {
+              label: win.tr("settings.search.enabled")
+              checked: win.cfg ? win.cfg.search.enabled : true
+              onToggled: win.setVal("search.enabled", !(win.cfg && win.cfg.search.enabled))
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.search.action")
+              value: win.cfg ? win.cfg.search.action : "omarchy-menu"
+              options: [
+                { value: "omarchy-menu", label: win.tr("settings.search.action.omarchy-menu") },
+                { value: "popup", label: win.tr("settings.search.action.popup") }
+              ]
+              onSelected: function(v) { win.setVal("search.action", v) }
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.search.icon")
+              value: win.cfg ? win.cfg.search.icon : "search"
+              options: [
+                { value: "search", label: win.tr("settings.search.icon.search") },
+                { value: "omarchy", label: win.tr("settings.search.icon.omarchy") },
+                { value: "grid", label: win.tr("settings.search.icon.grid") }
+              ]
+              onSelected: function(v) { win.setVal("search.icon", v) }
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.apps.showUnpinned")
+              checked: win.cfg ? win.cfg.apps.showUnpinned : true
+              onToggled: win.setVal("apps.showUnpinned", !(win.cfg && win.cfg.apps.showUnpinned))
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.apps.showSeparator")
+              checked: win.cfg ? win.cfg.apps.showSeparator : true
+              onToggled: win.setVal("apps.showSeparator", !(win.cfg && win.cfg.apps.showSeparator))
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.apps.indicatorStyle")
+              value: win.cfg ? win.cfg.apps.indicatorStyle : "pill"
+              options: [
+                { value: "pill", label: win.tr("settings.apps.indicatorStyle.pill") },
+                { value: "dot", label: win.tr("settings.apps.indicatorStyle.dot") }
+              ]
+              onSelected: function(v) { win.setVal("apps.indicatorStyle", v) }
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.apps.indicatorColor")
+              value: win.cfg ? win.cfg.apps.indicatorColor : "accent"
+              options: [
+                { value: "accent", label: win.tr("settings.apps.indicatorColor.accent") },
+                { value: "foreground", label: win.tr("settings.apps.indicatorColor.foreground") }
+              ]
+              onSelected: function(v) { win.setVal("apps.indicatorColor", v) }
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.apps.showFocusedTitle")
+              checked: win.cfg ? win.cfg.apps.showFocusedTitle : true
+              onToggled: win.setVal("apps.showFocusedTitle", !(win.cfg && win.cfg.apps.showFocusedTitle))
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.apps.focusedTitleMaxWidth")
+              displayValue: (win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130) + "px"
+              minimum: 80
+              maximum: 220
+              step: 10
+              integer: true
+              value: win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130
+              onValueEdited: function(v) { win.setVal("apps.focusedTitleMaxWidth", Math.round(v)) }
+            }
+            RowDivider {}
+            DropdownRow {
+              label: win.tr("settings.apps.multiWindowIndicator")
+              value: win.cfg ? win.cfg.apps.multiWindowIndicator : "dots"
+              options: [
+                { value: "dots", label: win.tr("settings.apps.multiWindowIndicator.dots") },
+                { value: "badge", label: win.tr("settings.apps.multiWindowIndicator.badge") },
+                { value: "both", label: win.tr("settings.apps.multiWindowIndicator.both") },
+                { value: "off", label: win.tr("settings.apps.multiWindowIndicator.off") }
+              ]
+              onSelected: function(v) { win.setVal("apps.multiWindowIndicator", v) }
+            }
           }
-
-          DropdownRow {
-            label: win.tr("settings.search.action")
-            value: win.cfg ? win.cfg.search.action : "omarchy-menu"
-            options: [
-              { value: "omarchy-menu", label: win.tr("settings.search.action.omarchy-menu") },
-              { value: "popup", label: win.tr("settings.search.action.popup") }
-            ]
-            onSelected: function(v) { win.setVal("search.action", v) }
-          }
-
-          ToggleRow {
-            label: win.tr("settings.apps.showUnpinned")
-            checked: win.cfg ? win.cfg.apps.showUnpinned : true
-            onToggled: win.setVal("apps.showUnpinned", !(win.cfg && win.cfg.apps.showUnpinned))
-          }
-
-          ToggleRow {
-            label: win.tr("settings.apps.showSeparator")
-            checked: win.cfg ? win.cfg.apps.showSeparator : true
-            onToggled: win.setVal("apps.showSeparator", !(win.cfg && win.cfg.apps.showSeparator))
-          }
-
-          DropdownRow {
-            label: win.tr("settings.apps.indicatorStyle")
-            value: win.cfg ? win.cfg.apps.indicatorStyle : "pill"
-            options: [
-              { value: "pill", label: win.tr("settings.apps.indicatorStyle.pill") },
-              { value: "dot", label: win.tr("settings.apps.indicatorStyle.dot") }
-            ]
-            onSelected: function(v) { win.setVal("apps.indicatorStyle", v) }
-          }
-
-          DropdownRow {
-            label: win.tr("settings.apps.indicatorColor")
-            value: win.cfg ? win.cfg.apps.indicatorColor : "accent"
-            options: [
-              { value: "accent", label: win.tr("settings.apps.indicatorColor.accent") },
-              { value: "foreground", label: win.tr("settings.apps.indicatorColor.foreground") }
-            ]
-            onSelected: function(v) { win.setVal("apps.indicatorColor", v) }
-          }
-
-          ToggleRow {
-            label: win.tr("settings.apps.showFocusedTitle")
-            checked: win.cfg ? win.cfg.apps.showFocusedTitle : true
-            onToggled: win.setVal("apps.showFocusedTitle", !(win.cfg && win.cfg.apps.showFocusedTitle))
-          }
-
-          SliderRow {
-            label: win.tr("settings.apps.focusedTitleMaxWidth")
-            displayValue: (win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130) + "px"
-            minimum: 80
-            maximum: 220
-            step: 10
-            integer: true
-            value: win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130
-            onValueEdited: function(v) { win.setVal("apps.focusedTitleMaxWidth", Math.round(v)) }
-          }
-
-          DropdownRow {
-            label: win.tr("settings.apps.multiWindowIndicator")
-            value: win.cfg ? win.cfg.apps.multiWindowIndicator : "dots"
-            options: [
-              { value: "dots", label: win.tr("settings.apps.multiWindowIndicator.dots") },
-              { value: "badge", label: win.tr("settings.apps.multiWindowIndicator.badge") },
-              { value: "both", label: win.tr("settings.apps.multiWindowIndicator.both") },
-              { value: "off", label: win.tr("settings.apps.multiWindowIndicator.off") }
-            ]
-            onSelected: function(v) { win.setVal("apps.multiWindowIndicator", v) }
-          }
-
-          PanelSeparator { foreground: Commons.Color.popups.text }
 
           // NOW PLAYING
-          PanelSectionHeader { text: win.tr("settings.section.nowPlaying"); foreground: Commons.Color.popups.text }
+          SettingsGroup {
+            title: win.tr("settings.section.nowPlaying")
 
-          DropdownRow {
-            label: win.tr("settings.nowPlaying.visibility")
-            value: win.cfg ? win.cfg.nowPlaying.visibility : "auto"
-            options: [
-              { value: "auto", label: win.tr("settings.nowPlaying.visibility.auto") },
-              { value: "always", label: win.tr("settings.nowPlaying.visibility.always") },
-              { value: "off", label: win.tr("settings.nowPlaying.visibility.off") }
-            ]
-            onSelected: function(v) { win.setVal("nowPlaying.visibility", v) }
+            DropdownRow {
+              label: win.tr("settings.nowPlaying.visibility")
+              value: win.cfg ? win.cfg.nowPlaying.visibility : "auto"
+              options: [
+                { value: "auto", label: win.tr("settings.nowPlaying.visibility.auto") },
+                { value: "always", label: win.tr("settings.nowPlaying.visibility.always") },
+                { value: "off", label: win.tr("settings.nowPlaying.visibility.off") }
+              ]
+              onSelected: function(v) { win.setVal("nowPlaying.visibility", v) }
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.nowPlaying.maxWidth")
+              displayValue: (win.cfg ? win.cfg.nowPlaying.maxWidth : 220) + "px"
+              minimum: 160
+              maximum: 320
+              step: 10
+              integer: true
+              value: win.cfg ? win.cfg.nowPlaying.maxWidth : 220
+              onValueEdited: function(v) { win.setVal("nowPlaying.maxWidth", Math.round(v)) }
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.nowPlaying.showAlbumArt")
+              checked: win.cfg ? win.cfg.nowPlaying.showAlbumArt : true
+              onToggled: win.setVal("nowPlaying.showAlbumArt", !(win.cfg && win.cfg.nowPlaying.showAlbumArt))
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.nowPlaying.scrollText")
+              checked: win.cfg ? win.cfg.nowPlaying.scrollText : true
+              onToggled: win.setVal("nowPlaying.scrollText", !(win.cfg && win.cfg.nowPlaying.scrollText))
+            }
           }
-
-          SliderRow {
-            label: win.tr("settings.nowPlaying.maxWidth")
-            displayValue: (win.cfg ? win.cfg.nowPlaying.maxWidth : 220) + "px"
-            minimum: 160
-            maximum: 320
-            step: 10
-            integer: true
-            value: win.cfg ? win.cfg.nowPlaying.maxWidth : 220
-            onValueEdited: function(v) { win.setVal("nowPlaying.maxWidth", Math.round(v)) }
-          }
-
-          ToggleRow {
-            label: win.tr("settings.nowPlaying.showAlbumArt")
-            checked: win.cfg ? win.cfg.nowPlaying.showAlbumArt : true
-            onToggled: win.setVal("nowPlaying.showAlbumArt", !(win.cfg && win.cfg.nowPlaying.showAlbumArt))
-          }
-
-          ToggleRow {
-            label: win.tr("settings.nowPlaying.scrollText")
-            checked: win.cfg ? win.cfg.nowPlaying.scrollText : true
-            onToggled: win.setVal("nowPlaying.scrollText", !(win.cfg && win.cfg.nowPlaying.scrollText))
-          }
-
-          PanelSeparator { foreground: Commons.Color.popups.text }
 
           // TRASH
-          PanelSectionHeader { text: win.tr("settings.section.trash"); foreground: Commons.Color.popups.text }
+          SettingsGroup {
+            title: win.tr("settings.section.trash")
 
-          ToggleRow {
-            label: win.tr("settings.trash.enabled")
-            checked: win.cfg ? win.cfg.trash.enabled : true
-            onToggled: win.setVal("trash.enabled", !(win.cfg && win.cfg.trash.enabled))
-          }
-
-          ToggleRow {
-            label: win.tr("settings.trash.showSeparator")
-            checked: win.cfg ? win.cfg.trash.showSeparator : true
-            onToggled: win.setVal("trash.showSeparator", !(win.cfg && win.cfg.trash.showSeparator))
+            ToggleRow {
+              label: win.tr("settings.trash.enabled")
+              checked: win.cfg ? win.cfg.trash.enabled : true
+              onToggled: win.setVal("trash.enabled", !(win.cfg && win.cfg.trash.enabled))
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.trash.showSeparator")
+              checked: win.cfg ? win.cfg.trash.showSeparator : true
+              onToggled: win.setVal("trash.showSeparator", !(win.cfg && win.cfg.trash.showSeparator))
+            }
           }
         }
       }
@@ -485,19 +499,61 @@ PanelWindow {
     }
   }
 
+  // Grouped card container matching macOS/Omarchy two-column settings UX.
+  component SettingsGroup: Column {
+    id: group
+    property string title: ""
+    default property alias rows: rowsCol.data
+
+    width: form.width
+    spacing: Style.spacing.xs
+
+    PlainText {
+      leftPadding: Style.space(4)
+      text: group.title
+      color: Util.alpha(Commons.Color.popups.text, 0.58)
+      font.pixelSize: Math.max(10, Style.font.caption - 1)
+      font.bold: true
+      font.letterSpacing: 0.6
+    }
+
+    Rectangle {
+      width: group.width
+      implicitHeight: rowsCol.implicitHeight
+      radius: Style.cornerRadius > 0 ? Math.min(12, Style.cornerRadius) : 0
+      color: Util.alpha(Commons.Color.foreground, 0.045)
+      border.width: 1
+      border.color: Util.alpha(Commons.Color.foreground, 0.10)
+
+      Column {
+        id: rowsCol
+        width: parent.width
+      }
+    }
+  }
+
+  component RowDivider: Rectangle {
+    width: parent ? parent.width - Style.space(28) : 0
+    height: 1
+    anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+    color: Util.alpha(Commons.Color.foreground, 0.08)
+  }
+
   component ToggleRow: Item {
     id: tRow
     property string label: ""
     property bool checked: false
     signal toggled()
 
-    width: form.width
-    height: Math.max(Style.spacing.controlHeight, tSwitch.implicitHeight)
+    width: parent ? parent.width : 0
+    height: Style.space(42)
 
     PlainText {
       anchors.left: parent.left
+      anchors.leftMargin: Style.space(14)
+      anchors.right: tSwitch.left
+      anchors.rightMargin: Style.space(12)
       anchors.verticalCenter: parent.verticalCenter
-      width: parent.width - tSwitch.implicitWidth - Style.spacing.md
       elide: Text.ElideRight
       text: tRow.label
       color: Commons.Color.popups.text
@@ -507,6 +563,7 @@ PanelWindow {
     ToggleSwitch {
       id: tSwitch
       anchors.right: parent.right
+      anchors.rightMargin: Style.space(14)
       anchors.verticalCenter: parent.verticalCenter
       checked: tRow.checked
       foreground: Commons.Color.popups.text
@@ -522,13 +579,15 @@ PanelWindow {
     property var options: []
     signal selected(string value)
 
-    width: form.width
-    height: Style.spacing.controlHeight + 2
+    width: parent ? parent.width : 0
+    height: Style.space(42)
 
     PlainText {
       anchors.left: parent.left
+      anchors.leftMargin: Style.space(14)
+      anchors.right: drop.left
+      anchors.rightMargin: Style.space(12)
       anchors.verticalCenter: parent.verticalCenter
-      width: parent.width - drop.width - Style.spacing.md
       elide: Text.ElideRight
       text: dRow.label
       color: Commons.Color.popups.text
@@ -538,11 +597,73 @@ PanelWindow {
     ThemedDropdown {
       id: drop
       anchors.right: parent.right
+      anchors.rightMargin: Style.space(14)
       anchors.verticalCenter: parent.verticalCenter
-      width: Math.min(Style.space(230), Math.round(form.width * 0.48))
+      width: Math.min(Style.space(212), Math.round(form.width * 0.44))
       value: dRow.value
       options: dRow.options
       onChanged: function(v) { dRow.selected(v) }
+    }
+  }
+
+  component SliderRow: Item {
+    id: sRow
+    property string label: ""
+    property string displayValue: ""
+    property real minimum: 0
+    property real maximum: 1
+    property real step: 0.1
+    property bool integer: false
+    property real value: 0
+    signal valueEdited(real value)
+
+    width: parent ? parent.width : 0
+    height: Style.space(42)
+
+    PlainText {
+      anchors.left: parent.left
+      anchors.leftMargin: Style.space(14)
+      anchors.right: sRight.left
+      anchors.rightMargin: Style.space(12)
+      anchors.verticalCenter: parent.verticalCenter
+      elide: Text.ElideRight
+      text: sRow.label
+      color: Commons.Color.popups.text
+      font.pixelSize: Style.font.body
+    }
+
+    Row {
+      id: sRight
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(14)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(10)
+
+      PanelSlider {
+        id: slider
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.space(148)
+        minimum: sRow.minimum
+        maximum: sRow.maximum
+        step: sRow.step
+        integer: sRow.integer
+        value: sRow.value
+        fillColor: Commons.Color.accent
+        knobColor: Commons.Color.popups.text
+        trackColor: Util.alpha(Commons.Color.popups.text, 0.16)
+        onMoved: function(v) { sRow.valueEdited(v) }
+        onReleased: function(v) { sRow.valueEdited(v) }
+      }
+
+      PlainText {
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.space(48)
+        horizontalAlignment: Text.AlignRight
+        text: sRow.displayValue
+        color: Commons.Color.accent
+        font.pixelSize: Style.font.caption
+        font.bold: true
+      }
     }
   }
 
@@ -567,7 +688,7 @@ PanelWindow {
     function optionValue(o) { return (o && typeof o === "object") ? String(o.value) : String(o) }
     function optionLabel(o) { return (o && typeof o === "object") ? String(o.label) : String(o) }
     function currentLabel() {
-      for (var i = 0; i < options.length; i++) {
+      for (let i = 0; i < options.length; i++) {
         if (optionValue(options[i]) === value) return optionLabel(options[i])
       }
       return value
@@ -665,7 +786,7 @@ PanelWindow {
           }
 
           function indexOfValue(v) {
-            for (var i = 0; i < dd.options.length; i++) {
+            for (let i = 0; i < dd.options.length; i++) {
               if (dd.optionValue(dd.options[i]) === v) return i
             }
             return -1
@@ -673,7 +794,7 @@ PanelWindow {
 
           function selectCurrent() {
             if (currentIndex < 0 || currentIndex >= dd.options.length) return
-            var v = dd.optionValue(dd.options[currentIndex])
+            const v = dd.optionValue(dd.options[currentIndex])
             dd.value = v
             dd.changed(v)
             menuPopup.close()
@@ -716,60 +837,6 @@ PanelWindow {
           }
         }
       }
-    }
-  }
-
-  component SliderRow: Item {
-    id: sRow
-    property string label: ""
-    property string displayValue: ""
-    property real minimum: 0
-    property real maximum: 1
-    property real step: 0.1
-    property bool integer: false
-    property real value: 0
-    signal valueEdited(real value)
-
-    width: form.width
-    height: labelRow.implicitHeight + slider.implicitHeight + 2
-
-    Item {
-      id: labelRow
-      width: parent.width
-      implicitHeight: Math.max(sLbl.implicitHeight, sVal.implicitHeight)
-
-      PlainText {
-        id: sLbl
-        anchors.left: parent.left
-        text: sRow.label
-        color: Commons.Color.popups.text
-        font.pixelSize: Style.font.body
-      }
-      PlainText {
-        id: sVal
-        anchors.right: parent.right
-        text: sRow.displayValue
-        color: Commons.Color.accent
-        font.pixelSize: Style.font.caption
-        font.bold: true
-      }
-    }
-
-    PanelSlider {
-      id: slider
-      anchors.top: labelRow.bottom
-      anchors.topMargin: 2
-      width: parent.width
-      minimum: sRow.minimum
-      maximum: sRow.maximum
-      step: sRow.step
-      integer: sRow.integer
-      value: sRow.value
-      fillColor: Commons.Color.accent
-      knobColor: Commons.Color.popups.text
-      trackColor: Util.alpha(Commons.Color.popups.text, 0.16)
-      onMoved: function(v) { sRow.valueEdited(v) }
-      onReleased: function(v) { sRow.valueEdited(v) }
     }
   }
 }
