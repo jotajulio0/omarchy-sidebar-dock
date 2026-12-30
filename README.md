@@ -84,7 +84,8 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
   },
   "search": {
     "enabled": true,
-    "action": "omarchy-menu"
+    "action": "omarchy-menu",
+    "icon": "search"
   },
   "apps": {
     "pinned": [],
@@ -125,6 +126,7 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
 | `apps` | `showFocusedTitle` / `focusedTitleMaxWidth` | `bool` / `80–220` | Sidebar-style expanded pill showing the focused window title |
 | `apps` | `multiWindowIndicator` | `dots`, `badge`, `both`, `off` | Lightweight multi-window indicator style |
 | `search` | `action` | `omarchy-menu`, `popup` | Trigger Omarchy menu or built-in quick search popup |
+| `search` | `icon` | `search`, `omarchy`, `grid` | Search button icon: vector lens, Omarchy logo, or themed Windows 11-style 2×2 grid |
 | `nowPlaying` | `visibility` | `auto`, `always`, `off` | Media card display behavior |
 | `trash` | `enabled` / `showSeparator` | `bool` | XDG Trash icon and divider at the end of the dock |
 
