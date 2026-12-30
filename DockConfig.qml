@@ -5,8 +5,8 @@ import qs.Commons
 import "model/ConfigModel.js" as ConfigModel
 
 // Reactive configuration store backed by ~/.config/omarchy/sidebar-dock.json.
-// Imports dock.pinned from ~/.config/omarchy/shell.json on first run if no
-// plugin config file exists yet, and saves updates atomically via argv.
+// Reads config files through bounded subprocess caps with deadlines (never
+// buffering arbitrary files in memory) and saves updates atomically via argv.
 QtObject {
   id: root
 
@@ -14,12 +14,19 @@ QtObject {
   readonly property string configPath: home + "/.config/omarchy/sidebar-dock.json"
   readonly property string omarchyShellConfigPath: home + "/.config/omarchy/shell.json"
 
+  readonly property int maxConfigBytes: 65536
+  readonly property int maxFallbackBytes: 262144
+  readonly property int readTimeoutMs: 2000
+
   property var data: ConfigModel.defaultConfig()
   property bool loaded: false
   property string _lastSavedJson: ""
   property string _pendingJson: ""
   property var _fallbackPins: []
   property bool _fallbackReadDone: false
+  property bool _configReadPending: false
+  property bool _configTimedOut: false
+  property bool _fallbackTimedOut: false
 
   readonly property string position: data.position
   readonly property bool vertical: ConfigModel.isVertical(data.position)
@@ -41,6 +48,41 @@ QtObject {
     if (blurRequested) Util.execArgv(["omarchy-dock", "sync-glass"])
   }
 
+  function scheduleConfigRead() {
+    reloadTimer.restart()
+  }
+
+  function startConfigRead() {
+    if (_configReadProc.running) {
+      _configReadPending = true
+      return
+    }
+    _configTimedOut = false
+    _configReadProc.command = [
+      "bash", "-c",
+      '[ -f "$1" ] && [ ! -p "$1" ] || exit 2; size=$(stat -c%s -- "$1" 2>/dev/null) || exit 2; [ "$size" -le "$2" ] || exit 3; head -c "$2" -- "$1"',
+      "read-config",
+      root.configPath,
+      String(root.maxConfigBytes)
+    ]
+    _configReadDeadline.restart()
+    _configReadProc.running = true
+  }
+
+  function startFallbackRead() {
+    if (_fallbackReadProc.running) return
+    _fallbackTimedOut = false
+    _fallbackReadProc.command = [
+      "bash", "-c",
+      '[ -f "$1" ] && [ ! -p "$1" ] || exit 2; size=$(stat -c%s -- "$1" 2>/dev/null) || exit 2; [ "$size" -le "$2" ] || exit 3; head -c "$2" -- "$1"',
+      "read-fallback",
+      root.omarchyShellConfigPath,
+      String(root.maxFallbackBytes)
+    ]
+    _fallbackReadDeadline.restart()
+    _fallbackReadProc.running = true
+  }
+
   function applyRawJson(rawText, allowFallback) {
     var trimmed = String(rawText || "").trim()
     if (!trimmed) {
@@ -48,6 +90,14 @@ QtObject {
         data = ConfigModel.normalizeConfig({}, _fallbackPins)
         loaded = true
         configChanged()
+      }
+      return
+    }
+    if (trimmed.length > maxConfigBytes) {
+      console.warn("sidebar-dock: config JSON exceeds " + maxConfigBytes + " byte cap; ignoring")
+      if (!loaded) {
+        data = ConfigModel.normalizeConfig({}, _fallbackPins)
+        loaded = true
       }
       return
     }
@@ -72,7 +122,7 @@ QtObject {
   function parseOmarchyFallback(rawText) {
     _fallbackReadDone = true
     var trimmed = String(rawText || "").trim()
-    if (trimmed) {
+    if (trimmed && trimmed.length <= maxFallbackBytes) {
       try {
         const parsed = JSON.parse(trimmed)
         if (parsed && parsed.dock && Array.isArray(parsed.dock.pinned)) {
@@ -81,16 +131,13 @@ QtObject {
       } catch (e) {
         // Leave fallback empty if shell.json cannot be parsed.
       }
+    } else if (trimmed.length > maxFallbackBytes) {
+      console.warn("sidebar-dock: shell.json exceeds " + maxFallbackBytes + " byte cap; skipping fallback import")
     }
-    if (!loaded) {
-      const currentRaw = String(_configFile.text() || "").trim()
-      if (!currentRaw) {
-        data = ConfigModel.normalizeConfig({}, _fallbackPins)
-        loaded = true
-        configChanged()
-      } else {
-        applyRawJson(currentRaw, false)
-      }
+    if (!loaded && !_configReadProc.running) {
+      data = ConfigModel.normalizeConfig({}, _fallbackPins)
+      loaded = true
+      configChanged()
     }
   }
 
@@ -148,31 +195,97 @@ QtObject {
     queueSave(ConfigModel.normalizeConfig({}, _fallbackPins))
   }
 
-  property FileView configFile: FileView {
-    id: _configFile
+  // Zero-buffer change watcher (never calls reload()/text() on FileView).
+  property FileView configWatcher: FileView {
+    id: _configWatcher
     path: root.configPath
     watchChanges: true
-    preload: true
+    preload: false
     printErrors: false
-    onLoaded: root.applyRawJson(text(), true)
-    onLoadFailed: {
-      if (root._fallbackReadDone) {
-        root.data = ConfigModel.normalizeConfig({}, root._fallbackPins)
-        root.loaded = true
-        root.configChanged()
-      }
-    }
-    onFileChanged: reload()
+    onFileChanged: root.scheduleConfigRead()
   }
 
-  property FileView omarchyFallbackFile: FileView {
-    id: omarchyFallbackFile
-    path: root.omarchyShellConfigPath
-    watchChanges: false
-    preload: true
-    printErrors: false
-    onLoaded: root.parseOmarchyFallback(text())
-    onLoadFailed: root.parseOmarchyFallback("")
+  property Timer reloadTimer: Timer {
+    id: reloadTimer
+    interval: 50
+    repeat: false
+    onTriggered: root.startConfigRead()
+  }
+
+  property Timer configReadDeadline: Timer {
+    id: _configReadDeadline
+    interval: root.readTimeoutMs
+    repeat: false
+    onTriggered: {
+      if (_configReadProc.running) {
+        root._configTimedOut = true
+        _configReadProc.running = false
+        console.warn("sidebar-dock: config read timed out")
+      }
+    }
+  }
+
+  property Timer fallbackReadDeadline: Timer {
+    id: _fallbackReadDeadline
+    interval: root.readTimeoutMs
+    repeat: false
+    onTriggered: {
+      if (_fallbackReadProc.running) {
+        root._fallbackTimedOut = true
+        _fallbackReadProc.running = false
+        console.warn("sidebar-dock: shell.json fallback read timed out")
+      }
+    }
+  }
+
+  property Process configReadProc: Process {
+    id: _configReadProc
+    stdout: StdioCollector {
+      id: _configCollector
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      _configReadDeadline.stop()
+      if (!root._configTimedOut) {
+        if (exitCode === 0) {
+          root.applyRawJson(_configCollector.text, true)
+        } else if (exitCode === 3) {
+          console.warn("sidebar-dock: config file exceeds " + root.maxConfigBytes + " byte cap; ignoring")
+          if (!root.loaded) {
+            root.data = ConfigModel.normalizeConfig({}, root._fallbackPins)
+            root.loaded = true
+            root.configChanged()
+          }
+        } else if (root._fallbackReadDone && !root.loaded) {
+          root.data = ConfigModel.normalizeConfig({}, root._fallbackPins)
+          root.loaded = true
+          root.configChanged()
+        }
+      }
+      if (root._configReadPending) {
+        root._configReadPending = false
+        Qt.callLater(root.startConfigRead)
+      }
+    }
+  }
+
+  property Process fallbackReadProc: Process {
+    id: _fallbackReadProc
+    stdout: StdioCollector {
+      id: _fallbackCollector
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      _fallbackReadDeadline.stop()
+      if (!root._fallbackTimedOut && exitCode === 0) {
+        root.parseOmarchyFallback(_fallbackCollector.text)
+      } else {
+        if (exitCode === 3) {
+          console.warn("sidebar-dock: shell.json exceeds " + root.maxFallbackBytes + " byte cap; skipping fallback import")
+        }
+        root.parseOmarchyFallback("")
+      }
+    }
   }
 
   property Process saveProc: Process {
@@ -185,5 +298,17 @@ QtObject {
     }
   }
 
-  Component.onCompleted: syncGlass()
+  Component.onCompleted: {
+    syncGlass()
+    startFallbackRead()
+    startConfigRead()
+  }
+
+  Component.onDestruction: {
+    reloadTimer.stop()
+    _configReadDeadline.stop()
+    _fallbackReadDeadline.stop()
+    if (_configReadProc.running) _configReadProc.running = false
+    if (_fallbackReadProc.running) _fallbackReadProc.running = false
+  }
 }
