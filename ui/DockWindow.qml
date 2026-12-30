@@ -576,6 +576,7 @@ PanelWindow {
         iconSize: window.iconSize
         baseSlot: window.baseSlot
         cornerRadius: window.islandRadius
+        iconStyle: window.searchCfg.icon
         tooltipText: window.dock ? window.dock.tr("search.tooltip") : ""
       }
 

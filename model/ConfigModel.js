@@ -11,6 +11,7 @@ var MONITORS = ["all", "focused", "primary"]
 var BACKGROUNDS = ["glassy", "opaque", "auto", "none"]
 var RADIUS_MODES = ["theme", "rounded", "pill", "sharp"]
 var SEARCH_ACTIONS = ["omarchy-menu", "popup"]
+var SEARCH_ICONS = ["search", "omarchy", "grid"]
 var INDICATOR_STYLES = ["pill", "dot"]
 var INDICATOR_COLORS = ["accent", "foreground"]
 var MULTI_WINDOW_INDICATORS = ["dots", "badge", "both", "off"]
@@ -38,7 +39,8 @@ var DEFAULTS = {
   },
   search: {
     enabled: true,
-    action: "omarchy-menu"
+    action: "omarchy-menu",
+    icon: "search"
   },
   apps: {
     pinned: [],
@@ -231,7 +233,8 @@ function normalizeConfig(raw, fallbackPins) {
     },
     search: {
       enabled: asBool(search.enabled, DEFAULTS.search.enabled),
-      action: pickEnum(search.action, SEARCH_ACTIONS, DEFAULTS.search.action)
+      action: pickEnum(search.action, SEARCH_ACTIONS, DEFAULTS.search.action),
+      icon: pickEnum(search.icon, SEARCH_ICONS, DEFAULTS.search.icon)
     },
     apps: {
       pinned: normalizePinnedList(apps.pinned, fallbackPins, validFolderIds),
@@ -307,6 +310,7 @@ if (typeof module !== "undefined") {
     BACKGROUNDS: BACKGROUNDS,
     RADIUS_MODES: RADIUS_MODES,
     SEARCH_ACTIONS: SEARCH_ACTIONS,
+    SEARCH_ICONS: SEARCH_ICONS,
     INDICATOR_STYLES: INDICATOR_STYLES,
     INDICATOR_COLORS: INDICATOR_COLORS,
     MULTI_WINDOW_INDICATORS: MULTI_WINDOW_INDICATORS,

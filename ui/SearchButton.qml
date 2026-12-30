@@ -2,8 +2,11 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 
-// App search trigger styled to match TrashSlot's minimal two-tone Omarchy
-// vector design. Excluded from magnification so it stays anchored at the start.
+// App search trigger supporting three Omarchy-themed icon styles:
+//   - "search": minimal two-tone vector magnifying glass (matches TrashSlot)
+//   - "omarchy": native Omarchy top-bar logo glyph ("\ue900", font "omarchy")
+//   - "grid": Windows 11-inspired 2x2 shaded pane grid tinted from theme tokens
+// Excluded from magnification so it stays anchored at the start of the dock.
 Item {
   id: root
 
@@ -14,6 +17,7 @@ Item {
   property int baseSlot: 42
   property real cornerRadius: 0
   property string tooltipText: ""
+  property string iconStyle: "search"
 
   readonly property bool hovered: mouse.containsMouse
 
@@ -22,6 +26,11 @@ Item {
   readonly property color lensFillColor: Util.alpha(Commons.Color.background, 0.36)
   readonly property color glintColor: Util.alpha(Commons.Color.foreground, 0.72)
   readonly property color handleColor: Qt.tint(Commons.Color.foreground, Util.alpha(Commons.Color.accent, 0.35))
+
+  readonly property color gridTopLeft: Commons.Color.accent
+  readonly property color gridTopRight: Qt.tint(Commons.Color.accent, Util.alpha(Commons.Color.foreground, 0.22))
+  readonly property color gridBottomLeft: Util.alpha(Commons.Color.accent, 0.78)
+  readonly property color gridBottomRight: Util.alpha(Qt.tint(Commons.Color.accent, Util.alpha(Commons.Color.background, 0.18)), 0.66)
 
   implicitWidth: baseSlot
   implicitHeight: baseSlot
@@ -41,9 +50,10 @@ Item {
     Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
   }
 
-  // Crisp DPI-aware vector magnifying glass.
+  // Option 1: Crisp DPI-aware vector magnifying glass.
   Item {
-    id: iconBox
+    id: searchIconBox
+    visible: root.iconStyle === "search"
     anchors.centerIn: parent
     width: root.iconSize
     height: root.iconSize
@@ -111,6 +121,77 @@ Item {
         ctx.arc(13.8 * k, 13.8 * k, 4.3 * k, Math.PI * 1.12, Math.PI * 1.48)
         ctx.stroke()
         ctx.restore()
+      }
+    }
+  }
+
+  // Option 2: Native Omarchy top-bar logo glyph (follows active theme live).
+  PlainText {
+    id: omarchyLogo
+    visible: root.iconStyle === "omarchy"
+    anchors.centerIn: parent
+    text: "\ue900"
+    font.family: "omarchy"
+    font.pixelSize: Math.round(root.iconSize * 0.64)
+    color: root.hovered ? Commons.Color.accent : Commons.Color.foreground
+    scale: root.hovered ? 1.06 : 1.0
+
+    Behavior on color { ColorAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic } }
+    Behavior on scale {
+      enabled: !Style.reduceMotion
+      NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
+    }
+  }
+
+  // Option 3: Windows 11-inspired 2x2 shaded pane grid tinted from Omarchy theme.
+  Item {
+    id: gridIconBox
+    visible: root.iconStyle === "grid"
+    anchors.centerIn: parent
+    readonly property int gridSize: Math.max(14, Math.round(root.iconSize * 0.62))
+    readonly property int paneGap: Math.max(2, Math.round(root.iconSize * 0.06))
+    readonly property int paneSize: Math.max(6, Math.floor((gridSize - paneGap) / 2))
+    readonly property int paneRadius: Style.cornerRadius > 0
+      ? Math.min(3, Math.max(1, Math.round(Style.cornerRadius * 0.35)))
+      : 0
+
+    width: paneSize * 2 + paneGap
+    height: paneSize * 2 + paneGap
+    scale: root.hovered ? 1.06 : 1.0
+
+    Behavior on scale {
+      enabled: !Style.reduceMotion
+      NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
+    }
+
+    Grid {
+      anchors.fill: parent
+      columns: 2
+      spacing: gridIconBox.paneGap
+
+      Rectangle {
+        width: gridIconBox.paneSize
+        height: gridIconBox.paneSize
+        radius: gridIconBox.paneRadius
+        color: root.gridTopLeft
+      }
+      Rectangle {
+        width: gridIconBox.paneSize
+        height: gridIconBox.paneSize
+        radius: gridIconBox.paneRadius
+        color: root.gridTopRight
+      }
+      Rectangle {
+        width: gridIconBox.paneSize
+        height: gridIconBox.paneSize
+        radius: gridIconBox.paneRadius
+        color: root.gridBottomLeft
+      }
+      Rectangle {
+        width: gridIconBox.paneSize
+        height: gridIconBox.paneSize
+        radius: gridIconBox.paneRadius
+        color: root.gridBottomRight
       }
     }
   }

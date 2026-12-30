@@ -154,3 +154,10 @@ test("normalizePinnedList keeps well-formed folder tokens when validFolderIds is
     ["brave-origin", "folder:f-1"]
   )
 })
+
+test("normalizeConfig validates search.icon enum and defaults to search", () => {
+  assert.equal(ConfigModel.defaultConfig().search.icon, "search")
+  assert.equal(ConfigModel.normalizeConfig({ search: { icon: "omarchy" } }).search.icon, "omarchy")
+  assert.equal(ConfigModel.normalizeConfig({ search: { icon: "grid" } }).search.icon, "grid")
+  assert.equal(ConfigModel.normalizeConfig({ search: { icon: "star" } }).search.icon, "search")
+})
