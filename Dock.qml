@@ -28,7 +28,7 @@ Item {
   property string searchPopupScreen: ""
   // Lazy-loaded open folder popover state ({ folderId, screenName, anchorCoord, dockEdgeOffset, editMode } or null).
   property var openFolderState: null
-  // Lazy-loaded open directory popover state ({ dirId, screenName, anchorCoord, dockEdgeOffset, editMode } or null).
+  // Lazy-loaded open directory edit popover state ({ dirId, screenName, anchorCoord, dockEdgeOffset } or null).
   property var openDirState: null
 
   // Shared translations loaded from i18n/*.json.
@@ -575,15 +575,6 @@ Item {
     Util.execArgv(["uwsm-app", "--", "gio", "open", "--", absPath])
   }
 
-  function iconForFile(fileName, suffix) {
-    var candidates = DockModel.fileIconCandidates(fileName, suffix)
-    for (let i = 0; i < candidates.length; i++) {
-      const resolved = Quickshell.iconPath(candidates[i], true)
-      if (resolved && resolved.length > 0) return resolved
-    }
-    return Quickshell.iconPath("text-x-generic", true)
-  }
-
   function directoryById(dirId) {
     var list = dockConfig.apps.directories || []
     for (let i = 0; i < list.length; i++) {
@@ -621,7 +612,7 @@ Item {
     return "~"
   }
 
-  function addDirectory(path, name, options, insertIndex) {
+  function addDirectory(path, name, insertIndex) {
     var storedPath = contractPath(path)
     if (!storedPath) return ""
     var res = DockModel.addDirectory(
@@ -629,7 +620,6 @@ Item {
       dockConfig.apps.directories || [],
       storedPath,
       name || "",
-      options,
       insertIndex
     )
     if (!res.dirId) return ""
@@ -657,9 +647,9 @@ Item {
     dockConfig.setAppsState(res.pinned, dockConfig.apps.folders || [], res.directories)
   }
 
-  function openDirPopup(dirId, screenName, anchorCoord, dockEdgeOffset, editMode) {
+  function openDirPopup(dirId, screenName, anchorCoord, dockEdgeOffset) {
     if (!dirId) return
-    if (root.openDirState && root.openDirState.dirId === dirId && !editMode) {
+    if (root.openDirState && root.openDirState.dirId === dirId) {
       root.openDirState = null
       return
     }
@@ -670,8 +660,7 @@ Item {
       dirId: String(dirId),
       screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
       anchorCoord: isFinite(anchorCoord) ? Number(anchorCoord) : -1,
-      dockEdgeOffset: isFinite(dockEdgeOffset) ? Number(dockEdgeOffset) : 64,
-      editMode: !!editMode
+      dockEdgeOffset: isFinite(dockEdgeOffset) ? Number(dockEdgeOffset) : 64
     }
   }
 
@@ -916,9 +905,9 @@ Item {
       return "ok"
     }
     function openDirectory(dirId: string): string {
-      if (!root.directoryById(dirId)) return "not-found"
-      const mon = Hyprland.focusedMonitor
-      root.openDirPopup(dirId, mon ? String(mon.name || "") : "", -1, 64, false)
+      const dir = root.directoryById(dirId)
+      if (!dir) return "not-found"
+      root.openPath(dir.path)
       return "ok"
     }
     function status(): string {

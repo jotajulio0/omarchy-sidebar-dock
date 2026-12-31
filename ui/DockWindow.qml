@@ -328,8 +328,6 @@ PanelWindow {
   property bool confirmEmptyTrash: false
   readonly property var menuAppActions: (menuKind === "app" && menuAppItem && dock)
     ? dock.actionsForKey(menuAppItem.key) : []
-  readonly property var menuDirDef: (menuKind === "directory" && menuAppItem && dock)
-    ? dock.directoryById(menuAppItem.dirId) : null
   readonly property var menuAvailableFolders: {
     if (menuKind !== "app" || !menuAppItem || !dock) return []
     var folders = dock.dockConfig.apps.folders || []
@@ -418,7 +416,7 @@ PanelWindow {
     }
     window.dock.openFolderPopup(folderId, screenName, coord, edgeOffset, !!editMode)
   }
-  function openDirForSlot(dirId, slot, editMode) {
+  function openDirForSlot(dirId, slot) {
     if (!window.dock || !dirId) return
     var screenName = window.screen ? String(window.screen.name || "") : ""
     var edgeOffset = window.edgeMargin + window.islandThickness
@@ -430,7 +428,7 @@ PanelWindow {
         coord = slot.mapToItem(window.contentItem, slot.width / 2, 0).x
       }
     }
-    window.dock.openDirPopup(dirId, screenName, coord, edgeOffset, !!editMode)
+    window.dock.openDirPopup(dirId, screenName, coord, edgeOffset)
   }
   function closeMenu() {
     menuKind = ""
@@ -665,6 +663,7 @@ PanelWindow {
               multiWindowIndicator: window.appsCfg.multiWindowIndicator
               nowPlayingVisible: window.showMediaCard
               dragActive: window.dragging
+              maxMagnifyScale: window.magnifyCfg.enabled ? window.magnifyCfg.scale : 1.0
               targetScale: window.scaleAt(window.restCenterPinned(pinnedDelegate.index))
             }
           }
@@ -737,6 +736,7 @@ PanelWindow {
           multiWindowIndicator: window.appsCfg.multiWindowIndicator
           nowPlayingVisible: window.showMediaCard
           dragActive: window.dragging
+          maxMagnifyScale: window.magnifyCfg.enabled ? window.magnifyCfg.scale : 1.0
           targetScale: window.scaleAt(window.restCenterUnpinned(index))
         }
       }
@@ -995,89 +995,6 @@ PanelWindow {
             window.closeMenu()
           }
         }
-        PanelSeparator {
-          visible: window.menuKind === "directory" && !!window.menuAppItem
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuDirDef
-          text: window.dock ? window.dock.tr("directory.viewGrid") : "Grid"
-          checked: !!window.menuDirDef && window.menuDirDef.viewMode === "grid"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) {
-              window.dock.updateDirectory(window.menuAppItem.dirId, { viewMode: "grid" })
-            }
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuDirDef
-          text: window.dock ? window.dock.tr("directory.viewList") : "List"
-          checked: !!window.menuDirDef && window.menuDirDef.viewMode === "list"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) {
-              window.dock.updateDirectory(window.menuAppItem.dirId, { viewMode: "list" })
-            }
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuDirDef
-          text: window.dock ? window.dock.tr("directory.sortByName") : "Sort by Name"
-          checked: !!window.menuDirDef && window.menuDirDef.sortBy === "name"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) {
-              window.dock.updateDirectory(window.menuAppItem.dirId, { sortBy: "name" })
-            }
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuDirDef
-          text: window.dock ? window.dock.tr("directory.sortByModified") : "Sort by Date Modified"
-          checked: !!window.menuDirDef && window.menuDirDef.sortBy === "modified"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) {
-              window.dock.updateDirectory(window.menuAppItem.dirId, { sortBy: "modified" })
-            }
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuDirDef
-          text: window.dock ? window.dock.tr("directory.sortBySize") : "Sort by Size"
-          checked: !!window.menuDirDef && window.menuDirDef.sortBy === "size"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) {
-              window.dock.updateDirectory(window.menuAppItem.dirId, { sortBy: "size" })
-            }
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuDirDef
-          text: window.dock ? window.dock.tr("directory.sortByType") : "Sort by Type"
-          checked: !!window.menuDirDef && window.menuDirDef.sortBy === "type"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) {
-              window.dock.updateDirectory(window.menuAppItem.dirId, { sortBy: "type" })
-            }
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuDirDef
-          text: window.dock ? window.dock.tr("directory.showHidden") : "Show Hidden Files"
-          checked: !!window.menuDirDef && !!window.menuDirDef.showHidden
-          onTriggered: {
-            if (window.dock && window.menuAppItem && window.menuDirDef) {
-              window.dock.updateDirectory(window.menuAppItem.dirId, { showHidden: !window.menuDirDef.showHidden })
-            }
-            window.closeMenu()
-          }
-        }
-        PanelSeparator {
-          visible: window.menuKind === "directory" && !!window.menuAppItem
-        }
         PopupMenuRow {
           visible: window.menuKind === "directory" && !!window.menuAppItem
           text: window.dock ? window.dock.tr("directory.edit") : "Edit Directory..."
@@ -1085,7 +1002,7 @@ PanelWindow {
             var item = window.menuAppItem
             var slot = window.menuSlot
             window.closeMenu()
-            if (item) window.openDirForSlot(item.dirId, slot, true)
+            if (item) window.openDirForSlot(item.dirId, slot)
           }
         }
         PopupMenuRow {
@@ -1118,7 +1035,7 @@ PanelWindow {
             window.closeMenu()
             if (window.dock) {
               var newDirId = window.dock.addDirectory(window.dock.nextDefaultPresetPath(), "")
-              if (newDirId) window.openDirForSlot(newDirId, slot, true)
+              if (newDirId) window.openDirForSlot(newDirId, slot)
             }
           }
         }

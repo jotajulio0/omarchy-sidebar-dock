@@ -44,7 +44,7 @@ Item {
     }
   }
 
-  readonly property real extraMagnifyAxis: (displayScale - 1.0) * iconSize * 0.52
+  readonly property real extraMagnifyAxis: (displayScale - 1.0) * iconSize * 0.92
   readonly property real slotWidth: vertical ? baseSlot : baseSlot + extraMagnifyAxis
   readonly property real slotHeight: vertical ? baseSlot + extraMagnifyAxis : baseSlot
   readonly property color indicatorColor: indicatorColorMode === "foreground"
@@ -180,13 +180,7 @@ Item {
         return
       }
       if (root.dockWindow) root.dockWindow.closeMenu()
-      if (event.button === Qt.MiddleButton) {
-        if (root.dock) root.dock.openPath(root.dirPath)
-        return
-      }
-      if (root.dockWindow) {
-        root.dockWindow.openDirForSlot(root.dirId, root, false)
-      }
+      if (root.dock) root.dock.openPath(root.dirPath)
     }
   }
 }
