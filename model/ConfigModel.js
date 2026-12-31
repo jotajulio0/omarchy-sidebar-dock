@@ -6,8 +6,6 @@ var MAX_FOLDERS = 24
 var MAX_FOLDER_APPS = 32
 var DIR_PREFIX = "dir:"
 var MAX_DIRECTORIES = 16
-var DIR_VIEW_MODES = ["grid", "list"]
-var DIR_SORT_FIELDS = ["name", "modified", "size", "type"]
 
 var POSITIONS = ["bottom", "top", "left", "right"]
 var VISIBILITIES = ["always", "first-app", "hidden", "dodge-maximized"]
@@ -208,11 +206,7 @@ function normalizeDirectories(rawDirs) {
     out.push({
       id: id,
       name: normalizeFolderName(d.name, defaultDirectoryName(path)),
-      path: path,
-      viewMode: pickEnum(d.viewMode, DIR_VIEW_MODES, "grid"),
-      sortBy: pickEnum(d.sortBy, DIR_SORT_FIELDS, "name"),
-      sortReversed: asBool(d.sortReversed, false),
-      showHidden: asBool(d.showHidden, false)
+      path: path
     })
   }
   return out
@@ -317,7 +311,7 @@ function normalizeConfig(raw, fallbackPins) {
     },
     magnify: {
       enabled: asBool(magnify.enabled, DEFAULTS.magnify.enabled),
-      scale: Math.round(clamp(magnify.scale, 1.0, 1.8, DEFAULTS.magnify.scale) * 100) / 100,
+      scale: Math.round(clamp(magnify.scale, 1.0, 3.0, DEFAULTS.magnify.scale) * 100) / 100,
       radius: Math.round(clamp(magnify.radius, 1.5, 4.0, DEFAULTS.magnify.radius) * 10) / 10
     },
     search: {
@@ -398,8 +392,6 @@ if (typeof module !== "undefined") {
     MAX_FOLDER_APPS: MAX_FOLDER_APPS,
     DIR_PREFIX: DIR_PREFIX,
     MAX_DIRECTORIES: MAX_DIRECTORIES,
-    DIR_VIEW_MODES: DIR_VIEW_MODES,
-    DIR_SORT_FIELDS: DIR_SORT_FIELDS,
     POSITIONS: POSITIONS,
     VISIBILITIES: VISIBILITIES,
     MONITORS: MONITORS,

@@ -102,65 +102,6 @@ function directoryBadgeKind(path, homeDir) {
   return "folder"
 }
 
-function normalizedSuffix(fileName, suffix) {
-  var s = String(suffix === undefined || suffix === null ? "" : suffix).trim().toLowerCase()
-  if (s.indexOf(".") === 0) s = s.slice(1)
-  if (s) return s
-  var name = String(fileName === undefined || fileName === null ? "" : fileName)
-  var dot = name.lastIndexOf(".")
-  if (dot <= 0 || dot === name.length - 1) return ""
-  return name.slice(dot + 1).toLowerCase()
-}
-
-function isImageSuffix(suffix) {
-  var s = normalizedSuffix("", suffix)
-  return ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif", "ico"].indexOf(s) >= 0
-}
-
-function fileIconCandidates(fileName, suffix) {
-  var s = normalizedSuffix(fileName, suffix)
-  if (s === "pdf") return ["application-pdf", "x-office-document", "text-x-generic"]
-  if (["zip", "tar", "gz", "tgz", "bz2", "xz", "zst", "7z", "rar"].indexOf(s) >= 0) {
-    return ["package-x-generic", "application-x-archive", "text-x-generic"]
-  }
-  if (["mp3", "flac", "wav", "ogg", "opus", "m4a", "aac", "wma"].indexOf(s) >= 0) {
-    return ["audio-x-generic", "text-x-generic"]
-  }
-  if (["mp4", "mkv", "webm", "mov", "avi", "m4v", "wmv"].indexOf(s) >= 0) {
-    return ["video-x-generic", "text-x-generic"]
-  }
-  if (isImageSuffix(s)) {
-    return ["image-x-generic", "text-x-generic"]
-  }
-  if (["sh", "bash", "zsh", "py", "js", "ts", "mjs", "cjs", "qml", "rs", "go", "c", "cpp", "h", "hpp", "lua", "json", "toml", "yaml", "yml", "html", "css", "xml"].indexOf(s) >= 0) {
-    return ["text-x-script", "text-x-generic"]
-  }
-  if (["doc", "docx", "odt", "rtf"].indexOf(s) >= 0) {
-    return ["x-office-document", "text-x-generic"]
-  }
-  if (["xls", "xlsx", "ods", "csv"].indexOf(s) >= 0) {
-    return ["x-office-spreadsheet", "text-x-generic"]
-  }
-  if (["ppt", "pptx", "odp"].indexOf(s) >= 0) {
-    return ["x-office-presentation", "text-x-generic"]
-  }
-  return ["text-x-generic"]
-}
-
-function formatFileSize(bytes) {
-  var n = Number(bytes)
-  if (!isFinite(n) || n <= 0) return "0 B"
-  if (n < 1024) return Math.round(n) + " B"
-  var units = ["KB", "MB", "GB", "TB"]
-  var val = n / 1024
-  var idx = 0
-  while (val >= 1024 && idx < units.length - 1) {
-    val /= 1024
-    idx += 1
-  }
-  return (val >= 10 ? Math.round(val) : Math.round(val * 10) / 10) + " " + units[idx]
-}
-
 function normalizeId(value) {
   var id = String(value === undefined || value === null ? "" : value).trim()
   if (id.slice(-16) === ".desktop.desktop") return id.slice(0, -8)
@@ -418,10 +359,6 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories)
         dirId: did,
         dirName: sanitizePlainText(ddef.name || defaultDirName(ddef.path), 40) || "Folder",
         dirPath: String(ddef.path || ""),
-        dirViewMode: String(ddef.viewMode || "grid"),
-        dirSortBy: String(ddef.sortBy || "name"),
-        dirSortReversed: !!ddef.sortReversed,
-        dirShowHidden: !!ddef.showHidden,
         pinned: true,
         windows: [],
         running: false,
@@ -870,11 +807,7 @@ function cloneDirectories(directories) {
     out.push({
       id: String(d.id),
       name: String(d.name || defaultDirName(d.path)),
-      path: String(d.path || ""),
-      viewMode: String(d.viewMode || "grid"),
-      sortBy: String(d.sortBy || "name"),
-      sortReversed: !!d.sortReversed,
-      showHidden: !!d.showHidden
+      path: String(d.path || "")
     })
   }
   return out
@@ -891,7 +824,7 @@ function generateDirId(directories) {
   return "d-" + n
 }
 
-function addDirectory(pinned, directories, path, name, options, insertIndex) {
+function addDirectory(pinned, directories, path, name, insertIndex) {
   var nextDirs = cloneDirectories(directories)
   var nextPinned = Array.isArray(pinned) ? pinned.slice() : []
   var cleanPath = cleanDirPath(path)
@@ -899,25 +832,16 @@ function addDirectory(pinned, directories, path, name, options, insertIndex) {
     return { dirId: "", pinned: nextPinned, directories: nextDirs }
   }
   var id = generateDirId(nextDirs)
-  var opts = (options && typeof options === "object") ? options : {}
-  var badge = directoryBadgeKind(cleanPath)
-  var defaultSort = badge === "downloads" ? "modified" : "name"
-  var defaultReversed = badge === "downloads" ? true : false
   var cleanName = sanitizePlainText(name, 40) || defaultDirName(cleanPath)
 
   nextDirs.push({
     id: id,
     name: cleanName,
-    path: cleanPath,
-    viewMode: opts.viewMode === "list" ? "list" : "grid",
-    sortBy: ["name", "modified", "size", "type"].indexOf(String(opts.sortBy || "")) >= 0
-      ? String(opts.sortBy) : defaultSort,
-    sortReversed: typeof opts.sortReversed === "boolean" ? opts.sortReversed : defaultReversed,
-    showHidden: typeof opts.showHidden === "boolean" ? opts.showHidden : false
+    path: cleanPath
   })
 
   var token = dirKey(id)
-  if (insertIndex !== undefined && insertIndex !== null && insertIndex >= 0) {
+  if (typeof insertIndex === "number" && isFinite(insertIndex) && insertIndex >= 0) {
     var clamped = Math.max(0, Math.min(nextPinned.length, Math.round(insertIndex)))
     nextPinned.splice(clamped, 0, token)
   } else {
@@ -938,18 +862,6 @@ function updateDirectory(directories, dirId, patch) {
     if (p.name !== undefined) {
       var cleanName = sanitizePlainText(p.name, 40)
       if (cleanName) nextDirs[i].name = cleanName
-    }
-    if (p.viewMode === "grid" || p.viewMode === "list") {
-      nextDirs[i].viewMode = p.viewMode
-    }
-    if (p.sortBy !== undefined && ["name", "modified", "size", "type"].indexOf(String(p.sortBy)) >= 0) {
-      nextDirs[i].sortBy = String(p.sortBy)
-    }
-    if (typeof p.sortReversed === "boolean") {
-      nextDirs[i].sortReversed = p.sortReversed
-    }
-    if (typeof p.showHidden === "boolean") {
-      nextDirs[i].showHidden = p.showHidden
     }
     break
   }
@@ -990,9 +902,6 @@ if (typeof module !== "undefined") {
     contractHomePath: contractHomePath,
     defaultDirName: defaultDirName,
     directoryBadgeKind: directoryBadgeKind,
-    isImageSuffix: isImageSuffix,
-    fileIconCandidates: fileIconCandidates,
-    formatFileSize: formatFileSize,
     isMinimizedWorkspace: isMinimizedWorkspace,
     isDockWindow: isDockWindow,
     claimingEntryId: claimingEntryId,

@@ -81,8 +81,10 @@ test("normalizeConfig clamps out-of-range numbers and rejects invalid enums", ()
   assert.equal(cfg.appearance.edgeMargin, 0)
   assert.equal(cfg.appearance.itemSpacing, 12)
   assert.equal(cfg.magnify.enabled, true)
-  assert.equal(cfg.magnify.scale, 1.8)
+  assert.equal(cfg.magnify.scale, 3.0)
   assert.equal(cfg.magnify.radius, 1.5)
+  const midMagnify = ConfigModel.normalizeConfig({ magnify: { scale: 2.65 } })
+  assert.equal(midMagnify.magnify.scale, 2.65)
   assert.deepEqual(cfg.apps.pinned, ["firefox", "kitty"])
   assert.equal(cfg.nowPlaying.visibility, "auto")
   assert.equal(cfg.nowPlaying.maxWidth, 320)
@@ -103,7 +105,7 @@ test("setPath updates nested values immutably and guards invalid/prototype paths
   assert.equal(updated.appearance.iconSize, 48)
 
   const clamped = ConfigModel.setPath(updated, "magnify.scale", 5)
-  assert.equal(clamped.magnify.scale, 1.8)
+  assert.equal(clamped.magnify.scale, 3.0)
 
   const safeProto = ConfigModel.setPath(base, "__proto__.polluted", true)
   assert.equal(({}).polluted, undefined)
@@ -203,11 +205,7 @@ test("normalizeConfig validates directories, normalizes paths, and prunes orphan
   assert.deepEqual(cfg.apps.directories[0], {
     id: "d-1",
     name: "My Downloads",
-    path: "~/Downloads",
-    viewMode: "list",
-    sortBy: "modified",
-    sortReversed: true,
-    showHidden: true
+    path: "~/Downloads"
   })
   assert.equal(cfg.apps.directories[1].id, "d-3")
   assert.equal(cfg.apps.directories[1].name, "Home")
