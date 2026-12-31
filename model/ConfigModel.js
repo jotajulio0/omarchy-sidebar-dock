@@ -25,24 +25,24 @@ var DEFAULTS = {
   visibility: "always",
   monitors: "all",
   appearance: {
-    background: "glassy",
-    opacity: 0.72,
+    background: "auto",
+    opacity: 0.7,
     radiusMode: "theme",
     showBorder: true,
-    iconSize: 38,
-    edgeMargin: 8,
-    windowGap: 6,
-    itemSpacing: 4
+    iconSize: 34,
+    edgeMargin: 1,
+    windowGap: 0,
+    itemSpacing: 8
   },
   magnify: {
     enabled: true,
-    scale: 1.45,
-    radius: 2.5
+    scale: 2.2,
+    radius: 3.0
   },
   search: {
     enabled: true,
-    action: "omarchy-menu",
-    icon: "search"
+    action: "popup",
+    icon: "grid"
   },
   apps: {
     pinned: [],
@@ -51,14 +51,14 @@ var DEFAULTS = {
     showUnpinned: true,
     showSeparator: true,
     indicatorStyle: "pill",
-    indicatorColor: "accent",
+    indicatorColor: "foreground",
     showFocusedTitle: true,
-    focusedTitleMaxWidth: 130,
-    multiWindowIndicator: "dots"
+    focusedTitleMaxWidth: 90,
+    multiWindowIndicator: "both"
   },
   nowPlaying: {
     visibility: "auto",
-    maxWidth: 220,
+    maxWidth: 190,
     showAlbumArt: true,
     scrollText: true,
     hideWhenPaused: true,

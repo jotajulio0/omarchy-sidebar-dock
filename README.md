@@ -10,10 +10,10 @@ Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero ext
 
 - **Live Omarchy theme inheritance** — automatically follows `colors.toml`, `shell.toml`, dark/light modes, font family/scale, animations toggle, Hyprland blur (`omarchy-dock` layer namespace), and Hyprland `decoration:rounding` (`border-radius`) without hardcoded colors.
 - **Floating-island layout** — centered along `bottom`, `top`, `left`, or `right` edges, adapting cleanly to horizontal and vertical orientations.
-- **App search trigger** — launches `omarchy menu` by default or switches to a lazy-loaded centered Raycast-inspired search overlay `PanelWindow` (running/pinned prioritization, inline descriptions, status tags, keyboard navigation, and `Ctrl+P` to pin/unpin).
+- **App search trigger** — opens a lazy-loaded centered Raycast-inspired search overlay `PanelWindow` by default (`search.action: "popup"`, `search.icon: "grid"`), with running/pinned prioritization, inline descriptions, status tags, keyboard navigation, and `Ctrl+P` to pin/unpin. Optionally switch to `omarchy-menu`.
 - **Pinned vs. unpinned separation** — separates pinned applications from running unpinned applications with an orientation-aware divider bar, plus drag-and-drop reordering and drag-to-pin promotion.
 - **App Folders (Sidebar-style)** — group apps into compact 2x2 preview folders that open a lazy-loaded popover card with inline renaming, add/remove app search, running/focused indicators, ungroup, and delete. Right-click any app (`New Folder with App...` / `Move to "..."`) or the dock background (`New Folder...`).
-- **Pinned Directories (Dock Folders)** — pin real filesystem folders (`~/Downloads`, `~/Documents`, `~/Pictures`, `~/Videos`, `~/Music`, `~/Projects`, `~`, or any custom path) with razor-sharp GPU vector folder icons (`QtQuick.Shapes` `CurveRenderer`) inspired by Omarchy's Files icon. Left-clicking opens your default file manager directly at that path; right-click to edit the name, path, or preset, or remove it from the dock.
+- **Pinned Directories (Dock Folders)** — pin real filesystem folders (`~/Downloads`, `~/Documents`, `~/Pictures`, `~/Videos`, `~/Music`, `~/Projects`, `~`, or any custom path) with razor-sharp GPU vector folder icons (`QtQuick.Shapes` `CurveRenderer`) inspired by Omarchy's Files icon. Validates that the directory exists before pinning. Left-clicking opens your default file manager directly at that path; right-click to edit the name, path, or preset, or remove it from the dock.
 - **App-specific `.desktop` actions** — right-click menus natively surface each app's freedesktop `[Desktop Action ...]` entries (e.g., Brave's `New Window` / `New Incognito Window`, Zed's `Open a new workspace`) directly from `Quickshell.DesktopEntry.actions` with zero extra background overhead.
 - **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`) scoped strictly to App icons (excluding Search, Now Playing, and Trash, and pausing cleanly while a context menu is open).
 - **Focused window title pill** — optionally expands the currently focused app into a Sidebar-inspired `[Icon + Title]` pill on horizontal docks, fed directly by Wayland `ToplevelManager` with zero extra IPC. Automatically hides when the focused app is actively playing media inside the visible Now Playing card.
@@ -69,24 +69,24 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
   "visibility": "always",
   "monitors": "all",
   "appearance": {
-    "background": "glassy",
-    "opacity": 0.72,
+    "background": "auto",
+    "opacity": 0.7,
     "radiusMode": "theme",
     "showBorder": true,
-    "iconSize": 38,
-    "edgeMargin": 8,
-    "windowGap": 6,
-    "itemSpacing": 4
+    "iconSize": 34,
+    "edgeMargin": 1,
+    "windowGap": 0,
+    "itemSpacing": 8
   },
   "magnify": {
     "enabled": true,
-    "scale": 1.45,
-    "radius": 2.5
+    "scale": 2.2,
+    "radius": 3.0
   },
   "search": {
     "enabled": true,
-    "action": "omarchy-menu",
-    "icon": "search"
+    "action": "popup",
+    "icon": "grid"
   },
   "apps": {
     "pinned": [],
@@ -95,14 +95,14 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
     "showUnpinned": true,
     "showSeparator": true,
     "indicatorStyle": "pill",
-    "indicatorColor": "accent",
+    "indicatorColor": "foreground",
     "showFocusedTitle": true,
-    "focusedTitleMaxWidth": 130,
-    "multiWindowIndicator": "dots"
+    "focusedTitleMaxWidth": 90,
+    "multiWindowIndicator": "both"
   },
   "nowPlaying": {
     "visibility": "auto",
-    "maxWidth": 220,
+    "maxWidth": 190,
     "showAlbumArt": true,
     "scrollText": true,
     "hideWhenPaused": true,

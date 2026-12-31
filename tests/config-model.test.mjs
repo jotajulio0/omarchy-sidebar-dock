@@ -7,12 +7,23 @@ test("defaultConfig returns isolated fresh clones", () => {
   const b = ConfigModel.defaultConfig()
   a.apps.pinned.push("firefox")
   assert.deepEqual(b.apps.pinned, [])
+  assert.equal(a.appearance.background, "auto")
+  assert.equal(a.appearance.opacity, 0.7)
   assert.equal(a.appearance.radiusMode, "theme")
-  assert.equal(a.appearance.windowGap, 6)
-  assert.equal(a.apps.showFocusedTitle, true)
-  assert.equal(a.apps.focusedTitleMaxWidth, 130)
-  assert.equal(a.apps.multiWindowIndicator, "dots")
+  assert.equal(a.appearance.iconSize, 34)
+  assert.equal(a.appearance.edgeMargin, 1)
+  assert.equal(a.appearance.windowGap, 0)
+  assert.equal(a.appearance.itemSpacing, 8)
   assert.equal(a.magnify.enabled, true)
+  assert.equal(a.magnify.scale, 2.2)
+  assert.equal(a.magnify.radius, 3.0)
+  assert.equal(a.search.action, "popup")
+  assert.equal(a.search.icon, "grid")
+  assert.equal(a.apps.indicatorColor, "foreground")
+  assert.equal(a.apps.showFocusedTitle, true)
+  assert.equal(a.apps.focusedTitleMaxWidth, 90)
+  assert.equal(a.apps.multiWindowIndicator, "both")
+  assert.equal(a.nowPlaying.maxWidth, 190)
   assert.equal(a.trash.enabled, true)
 })
 
@@ -28,7 +39,7 @@ test("normalizeConfig clamps new windowGap, focusedTitleMaxWidth, and multiWindo
   assert.equal(cfg.appearance.windowGap, 24)
   assert.equal(cfg.apps.showFocusedTitle, true)
   assert.equal(cfg.apps.focusedTitleMaxWidth, 80)
-  assert.equal(cfg.apps.multiWindowIndicator, "dots")
+  assert.equal(cfg.apps.multiWindowIndicator, "both")
 
   const badge = ConfigModel.normalizeConfig({
     appearance: { windowGap: -4 },
@@ -74,7 +85,7 @@ test("normalizeConfig clamps out-of-range numbers and rejects invalid enums", ()
   assert.equal(cfg.position, "bottom")
   assert.equal(cfg.visibility, "always")
   assert.equal(cfg.monitors, "all")
-  assert.equal(cfg.appearance.background, "glassy")
+  assert.equal(cfg.appearance.background, "auto")
   assert.equal(cfg.appearance.opacity, 1.0)
   assert.equal(cfg.appearance.radiusMode, "theme")
   assert.equal(cfg.appearance.iconSize, 28)
@@ -101,7 +112,7 @@ test("normalizeConfig uses fallbackPins only when apps.pinned is missing", () =>
 test("setPath updates nested values immutably and guards invalid/prototype paths", () => {
   const base = ConfigModel.defaultConfig()
   const updated = ConfigModel.setPath(base, "appearance.iconSize", 48)
-  assert.equal(base.appearance.iconSize, 38)
+  assert.equal(base.appearance.iconSize, 34)
   assert.equal(updated.appearance.iconSize, 48)
 
   const clamped = ConfigModel.setPath(updated, "magnify.scale", 5)
@@ -157,11 +168,11 @@ test("normalizePinnedList keeps well-formed folder tokens when validFolderIds is
   )
 })
 
-test("normalizeConfig validates search.icon enum and defaults to search", () => {
-  assert.equal(ConfigModel.defaultConfig().search.icon, "search")
+test("normalizeConfig validates search.icon enum and defaults to grid", () => {
+  assert.equal(ConfigModel.defaultConfig().search.icon, "grid")
   assert.equal(ConfigModel.normalizeConfig({ search: { icon: "omarchy" } }).search.icon, "omarchy")
-  assert.equal(ConfigModel.normalizeConfig({ search: { icon: "grid" } }).search.icon, "grid")
-  assert.equal(ConfigModel.normalizeConfig({ search: { icon: "star" } }).search.icon, "search")
+  assert.equal(ConfigModel.normalizeConfig({ search: { icon: "search" } }).search.icon, "search")
+  assert.equal(ConfigModel.normalizeConfig({ search: { icon: "star" } }).search.icon, "grid")
 })
 
 test("normalizeConfig validates nowPlaying pause auto-hide options", () => {
