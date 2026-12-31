@@ -19,6 +19,8 @@ PanelWindow {
   property var popupState: null
   property bool confirmRemove: false
   property bool shown: false
+  property string pathError: ""
+  property bool checkingPath: false
 
   readonly property string dirId: popupState ? String(popupState.dirId || "") : ""
   readonly property var dirDef: (dock && dirId) ? dock.directoryById(dirId) : null
@@ -50,26 +52,33 @@ PanelWindow {
     if (dock) dock.closeDirPopup()
   }
 
-  function commitEdits() {
-    if (!dock || !dirId) return
-    var patch = {}
-    var nextName = nameInput.text.trim()
-    var nextPath = pathInput.text.trim()
-    if (nextName.length > 0 && nextName !== dirName) {
-      patch.name = nextName
+  function commitEdits(closeOnSuccess) {
+    if (!dock || !dirId || checkingPath) return
+    const nextName = nameInput.text.trim()
+    const nextPath = pathInput.text.trim()
+    if (!nextPath) {
+      pathError = tr("directory.invalidPath")
+      return
     }
-    if (nextPath.length > 0 && nextPath !== storedPath) {
-      const clean = DockModel.contractHomePath(nextPath, dock.dockConfig.home)
-      if (clean) patch.path = clean
-    }
-    if (Object.keys(patch).length > 0) {
-      dock.updateDirectory(dirId, patch)
-    }
+    checkingPath = true
+    pathError = ""
+    dock.updateDirectoryVerified(dirId, nextName, nextPath, function(ok, reason) {
+      win.checkingPath = false
+      if (!ok) {
+        win.pathError = reason === "not-found"
+          ? win.tr("directory.notFound")
+          : win.tr("directory.invalidPath")
+        return
+      }
+      win.pathError = ""
+      if (closeOnSuccess) win.closePopup()
+    })
   }
 
   function syncInputs() {
     nameInput.text = win.dirName
     pathInput.text = win.storedPath
+    pathError = ""
   }
 
   onPopupStateChanged: {
@@ -264,7 +273,7 @@ PanelWindow {
               ? Commons.Color.accent
               : Util.alpha(Commons.Color.foreground, 0.22)
           }
-          onAccepted: win.commitEdits()
+          onAccepted: win.commitEdits(false)
           onTextEdited: {
             if (win.dock && win.dirId && text.trim().length > 0) {
               win.dock.updateDirectory(win.dirId, { name: text })
@@ -299,11 +308,23 @@ PanelWindow {
             radius: win.surfaceRadius > 0 ? Math.min(8, win.surfaceRadius) : 0
             color: Util.alpha(Commons.Color.foreground, 0.08)
             border.width: 1
-            border.color: pathInput.activeFocus
-              ? Commons.Color.accent
-              : Util.alpha(Commons.Color.foreground, 0.22)
+            border.color: win.pathError.length > 0
+              ? Commons.Color.urgent
+              : (pathInput.activeFocus
+                ? Commons.Color.accent
+                : Util.alpha(Commons.Color.foreground, 0.22))
           }
-          onAccepted: win.commitEdits()
+          onTextEdited: win.pathError = ""
+          onAccepted: win.commitEdits(false)
+        }
+
+        PlainText {
+          visible: win.pathError.length > 0
+          width: parent.width
+          text: win.pathError
+          color: Commons.Color.urgent
+          font.pixelSize: Math.max(9, Style.font.caption - 1)
+          wrapMode: Text.WordWrap
         }
 
         Flow {
@@ -338,14 +359,20 @@ PanelWindow {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                  pathInput.text = modelData.path
-                  nameInput.text = modelData.label
-                  if (win.dock && win.dirId) {
-                    win.dock.updateDirectory(win.dirId, {
-                      path: modelData.path,
-                      name: modelData.label
-                    })
-                  }
+                  if (!win.dock || !win.dirId || win.checkingPath) return
+                  win.checkingPath = true
+                  win.pathError = ""
+                  win.dock.updateDirectoryVerified(win.dirId, modelData.label, modelData.path, function(ok, reason) {
+                    win.checkingPath = false
+                    if (!ok) {
+                      win.pathError = reason === "not-found"
+                        ? win.tr("directory.notFound")
+                        : win.tr("directory.invalidPath")
+                      return
+                    }
+                    pathInput.text = modelData.path
+                    nameInput.text = modelData.label
+                  })
                 }
               }
             }
@@ -374,11 +401,9 @@ PanelWindow {
         Button {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
+          enabled: !win.checkingPath
           text: win.tr("directory.done")
-          onClicked: {
-            win.commitEdits()
-            win.closePopup()
-          }
+          onClicked: win.commitEdits(true)
         }
       }
     }

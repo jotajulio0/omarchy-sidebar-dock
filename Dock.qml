@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -357,7 +358,13 @@ Item {
     }
   }
 
-  Component.onDestruction: flushNoAnimUnsets()
+  Component.onDestruction: {
+    flushNoAnimUnsets()
+    dirCheckDeadline.stop()
+    _dirCheckQueue = []
+    _dirCheckActive = null
+    if (dirCheckProc.running) dirCheckProc.running = false
+  }
 
   Timer {
     id: noAnimUnsetTimer
@@ -610,6 +617,120 @@ Item {
       if (!used[presets[j].path]) return presets[j].path
     }
     return "~"
+  }
+
+  // Async argv-only directory existence checker (single Process + bounded queue).
+  property var _dirCheckQueue: []
+  property var _dirCheckActive: null
+  property bool _dirCheckTimedOut: false
+  readonly property int maxDirCheckQueue: 8
+
+  function checkDirectoryExists(rawPath, callback) {
+    const cb = typeof callback === "function" ? callback : function() {}
+    const stored = contractPath(rawPath)
+    const absPath = stored ? expandPath(stored) : ""
+    if (!absPath || absPath.indexOf("/") !== 0 || /[\u0000-\u001F\u007F]/.test(absPath)) {
+      cb(false, "invalid", "")
+      return
+    }
+    if (_dirCheckQueue.length >= maxDirCheckQueue) {
+      cb(false, "busy", stored)
+      return
+    }
+    _dirCheckQueue = _dirCheckQueue.concat([{
+      absPath: absPath,
+      storedPath: stored,
+      callback: cb
+    }])
+    _runNextDirCheck()
+  }
+
+  function _runNextDirCheck() {
+    if (dirCheckProc.running || _dirCheckActive || _dirCheckQueue.length === 0) return
+    const nextQueue = _dirCheckQueue.slice()
+    const job = nextQueue.shift()
+    _dirCheckQueue = nextQueue
+    _dirCheckActive = job
+    _dirCheckTimedOut = false
+    dirCheckProc.command = ["/usr/bin/test", "-d", job.absPath]
+    dirCheckDeadline.restart()
+    dirCheckProc.running = true
+  }
+
+  Timer {
+    id: dirCheckDeadline
+    interval: 1500
+    repeat: false
+    onTriggered: {
+      if (dirCheckProc.running) {
+        root._dirCheckTimedOut = true
+        dirCheckProc.running = false
+      }
+    }
+  }
+
+  Process {
+    id: dirCheckProc
+    onExited: function(exitCode) {
+      dirCheckDeadline.stop()
+      const job = root._dirCheckActive
+      root._dirCheckActive = null
+      const ok = !root._dirCheckTimedOut && exitCode === 0
+      if (job && job.callback) {
+        job.callback(ok, ok ? "" : "not-found", job.storedPath)
+      }
+      Qt.callLater(root._runNextDirCheck)
+    }
+  }
+
+  function addDirectoryVerified(path, name, callback, insertIndex) {
+    const cb = typeof callback === "function" ? callback : function() {}
+    checkDirectoryExists(path, function(ok, reason, storedPath) {
+      if (!ok) {
+        cb("", reason)
+        return
+      }
+      const createdId = root.addDirectory(storedPath, name, insertIndex)
+      cb(createdId, createdId ? "" : "invalid")
+    })
+  }
+
+  function updateDirectoryVerified(dirId, name, path, callback) {
+    const cb = typeof callback === "function" ? callback : function() {}
+    const existing = root.directoryById(dirId)
+    if (!existing) {
+      cb(false, "not-found")
+      return
+    }
+    const nextName = String(name === undefined || name === null ? "" : name).trim()
+    const nextPath = String(path === undefined || path === null ? "" : path).trim()
+    if (!nextPath) {
+      cb(false, "invalid")
+      return
+    }
+    const storedCandidate = contractPath(nextPath)
+    if (!storedCandidate) {
+      cb(false, "invalid")
+      return
+    }
+    if (storedCandidate === existing.path) {
+      if (nextName.length > 0 && nextName !== existing.name) {
+        root.updateDirectory(dirId, { name: nextName })
+      }
+      cb(true, "")
+      return
+    }
+    checkDirectoryExists(storedCandidate, function(ok, reason, storedPath) {
+      if (!ok) {
+        cb(false, reason)
+        return
+      }
+      root.updateDirectory(dirId, {
+        name: nextName.length > 0 ? nextName : existing.name,
+        path: storedPath
+      })
+      cb(true, "")
+    })
   }
 
   function addDirectory(path, name, insertIndex) {
@@ -898,7 +1019,12 @@ Item {
       return "ok"
     }
     function addDirectory(path: string, name: string): string {
-      return root.addDirectory(path, name)
+      const stored = root.contractPath(path)
+      if (!stored) return "invalid-path"
+      root.addDirectoryVerified(stored, name, function(id, reason) {
+        if (!id) console.warn("sidebar-dock: skipped non-existent directory:", stored, reason)
+      })
+      return "ok"
     }
     function removeDirectory(dirId: string): string {
       root.removeDirectory(dirId)

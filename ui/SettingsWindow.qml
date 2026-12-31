@@ -16,6 +16,8 @@ PanelWindow {
 
   property var dock: null
   property var dockConfig: null
+  property string dirError: ""
+  property bool dirChecking: false
   readonly property var cfg: dockConfig ? dockConfig.data : null
 
   function tr(key) {
@@ -44,9 +46,25 @@ PanelWindow {
     return false
   }
   function addCustomDir(inputField) {
-    if (!dock || !inputField) return
-    var created = dock.addDirectory(inputField.text, "")
-    if (created) inputField.text = ""
+    if (!dock || !inputField || dirChecking) return
+    const raw = String(inputField.text || "").trim()
+    if (!raw) {
+      win.dirError = win.tr("directory.invalidPath")
+      return
+    }
+    win.dirChecking = true
+    win.dirError = ""
+    dock.addDirectoryVerified(raw, "", function(createdId, reason) {
+      win.dirChecking = false
+      if (createdId) {
+        inputField.text = ""
+        win.dirError = ""
+      } else {
+        win.dirError = reason === "not-found"
+          ? win.tr("directory.notFound")
+          : win.tr("directory.invalidPath")
+      }
+    })
   }
 
   readonly property var positionOptions: {
@@ -191,7 +209,7 @@ PanelWindow {
 
             DropdownRow {
               label: win.tr("settings.appearance.background")
-              value: win.cfg ? win.cfg.appearance.background : "glassy"
+              value: win.cfg ? win.cfg.appearance.background : "auto"
               options: [
                 { value: "glassy", label: win.tr("settings.appearance.background.glassy") },
                 { value: "opaque", label: win.tr("settings.appearance.background.opaque") },
@@ -203,12 +221,12 @@ PanelWindow {
             RowDivider {}
             SliderRow {
               label: win.tr("settings.appearance.opacity")
-              displayValue: Math.round((win.cfg ? win.cfg.appearance.opacity : 0.72) * 100) + "%"
+              displayValue: Math.round((win.cfg ? win.cfg.appearance.opacity : 0.7) * 100) + "%"
               minimum: 0.2
               maximum: 1.0
               step: 0.02
               integer: false
-              value: win.cfg ? win.cfg.appearance.opacity : 0.72
+              value: win.cfg ? win.cfg.appearance.opacity : 0.7
               onValueEdited: function(v) { win.setVal("appearance.opacity", Math.round(v * 100) / 100) }
             }
             RowDivider {}
@@ -232,45 +250,45 @@ PanelWindow {
             RowDivider {}
             SliderRow {
               label: win.tr("settings.appearance.iconSize")
-              displayValue: (win.cfg ? win.cfg.appearance.iconSize : 38) + "px"
+              displayValue: (win.cfg ? win.cfg.appearance.iconSize : 34) + "px"
               minimum: 28
               maximum: 56
               step: 2
               integer: true
-              value: win.cfg ? win.cfg.appearance.iconSize : 38
+              value: win.cfg ? win.cfg.appearance.iconSize : 34
               onValueEdited: function(v) { win.setVal("appearance.iconSize", Math.round(v)) }
             }
             RowDivider {}
             SliderRow {
               label: win.tr("settings.appearance.edgeMargin")
-              displayValue: (win.cfg ? win.cfg.appearance.edgeMargin : 8) + "px"
+              displayValue: (win.cfg ? win.cfg.appearance.edgeMargin : 1) + "px"
               minimum: 0
               maximum: 24
               step: 1
               integer: true
-              value: win.cfg ? win.cfg.appearance.edgeMargin : 8
+              value: win.cfg ? win.cfg.appearance.edgeMargin : 1
               onValueEdited: function(v) { win.setVal("appearance.edgeMargin", Math.round(v)) }
             }
             RowDivider {}
             SliderRow {
               label: win.tr("settings.appearance.windowGap")
-              displayValue: (win.cfg ? win.cfg.appearance.windowGap : 6) + "px"
+              displayValue: (win.cfg ? win.cfg.appearance.windowGap : 0) + "px"
               minimum: 0
               maximum: 24
               step: 1
               integer: true
-              value: win.cfg ? win.cfg.appearance.windowGap : 6
+              value: win.cfg ? win.cfg.appearance.windowGap : 0
               onValueEdited: function(v) { win.setVal("appearance.windowGap", Math.round(v)) }
             }
             RowDivider {}
             SliderRow {
               label: win.tr("settings.appearance.itemSpacing")
-              displayValue: (win.cfg ? win.cfg.appearance.itemSpacing : 4) + "px"
+              displayValue: (win.cfg ? win.cfg.appearance.itemSpacing : 8) + "px"
               minimum: 0
               maximum: 12
               step: 1
               integer: true
-              value: win.cfg ? win.cfg.appearance.itemSpacing : 4
+              value: win.cfg ? win.cfg.appearance.itemSpacing : 8
               onValueEdited: function(v) { win.setVal("appearance.itemSpacing", Math.round(v)) }
             }
           }
@@ -287,23 +305,23 @@ PanelWindow {
             RowDivider {}
             SliderRow {
               label: win.tr("settings.magnify.scale")
-              displayValue: (win.cfg ? win.cfg.magnify.scale.toFixed(2) : "1.45") + "×"
+              displayValue: (win.cfg ? win.cfg.magnify.scale.toFixed(2) : "2.20") + "×"
               minimum: 1.0
               maximum: 3.0
               step: 0.05
               integer: false
-              value: win.cfg ? win.cfg.magnify.scale : 1.45
+              value: win.cfg ? win.cfg.magnify.scale : 2.2
               onValueEdited: function(v) { win.setVal("magnify.scale", Math.round(v * 20) / 20) }
             }
             RowDivider {}
             SliderRow {
               label: win.tr("settings.magnify.radius")
-              displayValue: (win.cfg ? win.cfg.magnify.radius.toFixed(1) : "2.5")
+              displayValue: (win.cfg ? win.cfg.magnify.radius.toFixed(1) : "3.0")
               minimum: 1.5
               maximum: 4.0
               step: 0.5
               integer: false
-              value: win.cfg ? win.cfg.magnify.radius : 2.5
+              value: win.cfg ? win.cfg.magnify.radius : 3.0
               onValueEdited: function(v) { win.setVal("magnify.radius", Math.round(v * 2) / 2) }
             }
           }
@@ -355,7 +373,7 @@ PanelWindow {
             RowDivider {}
             DropdownRow {
               label: win.tr("settings.search.action")
-              value: win.cfg ? win.cfg.search.action : "omarchy-menu"
+              value: win.cfg ? win.cfg.search.action : "popup"
               options: [
                 { value: "omarchy-menu", label: win.tr("settings.search.action.omarchy-menu") },
                 { value: "popup", label: win.tr("settings.search.action.popup") }
@@ -365,7 +383,7 @@ PanelWindow {
             RowDivider {}
             DropdownRow {
               label: win.tr("settings.search.icon")
-              value: win.cfg ? win.cfg.search.icon : "search"
+              value: win.cfg ? win.cfg.search.icon : "grid"
               options: [
                 { value: "search", label: win.tr("settings.search.icon.search") },
                 { value: "omarchy", label: win.tr("settings.search.icon.omarchy") },
@@ -398,7 +416,7 @@ PanelWindow {
             RowDivider {}
             DropdownRow {
               label: win.tr("settings.apps.indicatorColor")
-              value: win.cfg ? win.cfg.apps.indicatorColor : "accent"
+              value: win.cfg ? win.cfg.apps.indicatorColor : "foreground"
               options: [
                 { value: "accent", label: win.tr("settings.apps.indicatorColor.accent") },
                 { value: "foreground", label: win.tr("settings.apps.indicatorColor.foreground") }
@@ -414,18 +432,18 @@ PanelWindow {
             RowDivider {}
             SliderRow {
               label: win.tr("settings.apps.focusedTitleMaxWidth")
-              displayValue: (win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130) + "px"
+              displayValue: (win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 90) + "px"
               minimum: 80
               maximum: 220
               step: 10
               integer: true
-              value: win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 130
+              value: win.cfg ? win.cfg.apps.focusedTitleMaxWidth : 90
               onValueEdited: function(v) { win.setVal("apps.focusedTitleMaxWidth", Math.round(v)) }
             }
             RowDivider {}
             DropdownRow {
               label: win.tr("settings.apps.multiWindowIndicator")
-              value: win.cfg ? win.cfg.apps.multiWindowIndicator : "dots"
+              value: win.cfg ? win.cfg.apps.multiWindowIndicator : "both"
               options: [
                 { value: "dots", label: win.tr("settings.apps.multiWindowIndicator.dots") },
                 { value: "badge", label: win.tr("settings.apps.multiWindowIndicator.badge") },
@@ -551,8 +569,17 @@ PanelWindow {
                     opacity: alreadyAdded ? 0.48 : 1.0
                     text: (alreadyAdded ? "✓ " : "+ ") + modelData.label
                     onClicked: {
-                      if (win.dock && !alreadyAdded) {
-                        win.dock.addDirectory(modelData.path, modelData.label)
+                      if (win.dock && !alreadyAdded && !win.dirChecking) {
+                        win.dirChecking = true
+                        win.dirError = ""
+                        win.dock.addDirectoryVerified(modelData.path, modelData.label, function(createdId, reason) {
+                          win.dirChecking = false
+                          if (!createdId) {
+                            win.dirError = reason === "not-found"
+                              ? win.tr("directory.notFound")
+                              : win.tr("directory.invalidPath")
+                          }
+                        })
                       }
                     }
                   }
@@ -562,45 +589,67 @@ PanelWindow {
 
             RowDivider {}
 
-            // Custom directory path input + Add button.
-            Item {
+            // Custom directory path input + Add button + inline validation feedback.
+            Column {
               width: parent.width
-              height: Style.space(48)
+              topPadding: Style.space(8)
+              bottomPadding: Style.space(10)
+              spacing: Style.space(4)
 
-              TextField {
-                id: customDirInput
-                anchors.left: parent.left
-                anchors.leftMargin: Style.space(14)
-                anchors.right: addDirBtn.left
-                anchors.rightMargin: Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                implicitHeight: Style.spacing.controlHeight
-                placeholderText: win.tr("settings.directories.customPlaceholder")
-                color: Commons.Color.popups.text
-                placeholderTextColor: Util.alpha(Commons.Color.popups.text, 0.45)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-                leftPadding: Style.space(10)
-                rightPadding: Style.space(10)
-                background: Rectangle {
-                  radius: Style.cornerRadius > 0 ? Math.min(8, Style.cornerRadius) : 0
-                  color: Util.alpha(Commons.Color.foreground, 0.06)
-                  border.width: 1
-                  border.color: customDirInput.activeFocus
-                    ? Commons.Color.accent
-                    : Util.alpha(Commons.Color.foreground, 0.18)
+              Item {
+                width: parent.width
+                height: Style.spacing.controlHeight + 2
+
+                TextField {
+                  id: customDirInput
+                  anchors.left: parent.left
+                  anchors.leftMargin: Style.space(14)
+                  anchors.right: addDirBtn.left
+                  anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  implicitHeight: Style.spacing.controlHeight
+                  placeholderText: win.tr("settings.directories.customPlaceholder")
+                  color: Commons.Color.popups.text
+                  placeholderTextColor: Util.alpha(Commons.Color.popups.text, 0.45)
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                  leftPadding: Style.space(10)
+                  rightPadding: Style.space(10)
+                  background: Rectangle {
+                    radius: Style.cornerRadius > 0 ? Math.min(8, Style.cornerRadius) : 0
+                    color: Util.alpha(Commons.Color.foreground, 0.06)
+                    border.width: 1
+                    border.color: win.dirError.length > 0
+                      ? Commons.Color.urgent
+                      : (customDirInput.activeFocus
+                        ? Commons.Color.accent
+                        : Util.alpha(Commons.Color.foreground, 0.18))
+                  }
+                  onTextEdited: win.dirError = ""
+                  onAccepted: win.addCustomDir(customDirInput)
                 }
-                onAccepted: win.addCustomDir(customDirInput)
+
+                Button {
+                  id: addDirBtn
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(14)
+                  anchors.verticalCenter: parent.verticalCenter
+                  bordered: true
+                  enabled: !win.dirChecking
+                  text: win.tr("settings.directories.add")
+                  onClicked: win.addCustomDir(customDirInput)
+                }
               }
 
-              Button {
-                id: addDirBtn
-                anchors.right: parent.right
-                anchors.rightMargin: Style.space(14)
-                anchors.verticalCenter: parent.verticalCenter
-                bordered: true
-                text: win.tr("settings.directories.add")
-                onClicked: win.addCustomDir(customDirInput)
+              PlainText {
+                visible: win.dirError.length > 0
+                width: parent.width
+                leftPadding: Style.space(14)
+                rightPadding: Style.space(14)
+                text: win.dirError
+                color: Commons.Color.urgent
+                font.pixelSize: Math.max(9, Style.font.caption - 1)
+                wrapMode: Text.WordWrap
               }
             }
           }
@@ -640,12 +689,12 @@ PanelWindow {
             RowDivider {}
             SliderRow {
               label: win.tr("settings.nowPlaying.maxWidth")
-              displayValue: (win.cfg ? win.cfg.nowPlaying.maxWidth : 220) + "px"
+              displayValue: (win.cfg ? win.cfg.nowPlaying.maxWidth : 190) + "px"
               minimum: 160
               maximum: 320
               step: 10
               integer: true
-              value: win.cfg ? win.cfg.nowPlaying.maxWidth : 220
+              value: win.cfg ? win.cfg.nowPlaying.maxWidth : 190
               onValueEdited: function(v) { win.setVal("nowPlaying.maxWidth", Math.round(v)) }
             }
             RowDivider {}

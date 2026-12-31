@@ -1060,8 +1060,15 @@ PanelWindow {
             var slot = window.menuSlot
             window.closeMenu()
             if (window.dock) {
-              var newDirId = window.dock.addDirectory(window.dock.nextDefaultPresetPath(), "")
-              if (newDirId) window.openDirForSlot(newDirId, slot)
+              window.dock.addDirectoryVerified(window.dock.nextDefaultPresetPath(), "", function(newDirId) {
+                if (newDirId) {
+                  window.openDirForSlot(newDirId, slot)
+                } else {
+                  window.dock.addDirectoryVerified("~", "Home", function(homeId) {
+                    if (homeId) window.openDirForSlot(homeId, slot)
+                  })
+                }
+              })
             }
           }
         }

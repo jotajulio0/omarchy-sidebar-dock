@@ -53,6 +53,8 @@
   "directory.openInFiles": "Open in Files",
   "directory.namePlaceholder": "Display name",
   "directory.pathPlaceholder": "Directory path",
+  "directory.notFound": "Directory does not exist",
+  "directory.invalidPath": "Enter an absolute path starting with ~ or /",
 
   "menu.settings": "Dock Settings...",
   "menu.openTrash": "Open Trash",
