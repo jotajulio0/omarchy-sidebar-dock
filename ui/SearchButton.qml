@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.Commons
 import qs.Commons as Commons
 
@@ -50,148 +51,176 @@ Item {
     Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
   }
 
-  // Option 1: Crisp DPI-aware vector magnifying glass.
-  Item {
-    id: searchIconBox
-    visible: root.iconStyle === "search"
+  // Lazy-loaded icon style so only the active variant stays in memory.
+  Loader {
+    id: iconLoader
     anchors.centerIn: parent
-    width: root.iconSize
-    height: root.iconSize
-    rotation: root.hovered ? -8 : 0
+    sourceComponent: root.iconStyle === "omarchy"
+      ? omarchyIconComp
+      : (root.iconStyle === "grid" ? gridIconComp : searchIconComp)
+  }
 
-    Behavior on rotation {
-      enabled: !Style.reduceMotion
-      NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
-    }
+  // Option 1: Crisp GPU-rendered vector magnifying glass.
+  Component {
+    id: searchIconComp
 
-    Canvas {
-      anchors.fill: parent
-      renderStrategy: Canvas.Cooperative
-      antialiasing: true
+    Item {
+      id: searchIconBox
+      implicitWidth: root.iconSize
+      implicitHeight: root.iconSize
+      width: root.iconSize
+      height: root.iconSize
+      readonly property real k: root.iconSize / 32.0
+      rotation: root.hovered ? -8 : 0
 
-      property color ringCol: root.ringColor
-      property color fillCol: root.lensFillColor
-      property color glintCol: root.glintColor
-      property color handleCol: root.handleColor
-      property real scaleFactor: root.iconSize / 32.0
+      Behavior on rotation {
+        enabled: !Style.reduceMotion
+        NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
+      }
 
-      onRingColChanged: requestPaint()
-      onFillColChanged: requestPaint()
-      onGlintColChanged: requestPaint()
-      onHandleColChanged: requestPaint()
-      onScaleFactorChanged: requestPaint()
-      onWidthChanged: requestPaint()
-      onHeightChanged: requestPaint()
+      // Layer 1: Rounded diagonal handle.
+      Shape {
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        asynchronous: false
 
-      onPaint: {
-        var ctx = getContext("2d")
-        ctx.reset()
-        var k = root.iconSize / 32.0
+        ShapePath {
+          fillColor: "transparent"
+          strokeColor: root.handleColor
+          strokeWidth: 3.4 * searchIconBox.k
+          capStyle: ShapePath.RoundCap
 
-        // Rounded diagonal handle (two-tone foreground/accent tint).
-        ctx.save()
-        ctx.strokeStyle = root.handleColor
-        ctx.lineWidth = 3.4 * k
-        ctx.lineCap = "round"
-        ctx.beginPath()
-        ctx.moveTo(19.6 * k, 19.6 * k)
-        ctx.lineTo(25.6 * k, 25.6 * k)
-        ctx.stroke()
-        ctx.restore()
+          startX: 19.6 * searchIconBox.k
+          startY: 19.6 * searchIconBox.k
+          PathLine {
+            x: 25.6 * searchIconBox.k
+            y: 25.6 * searchIconBox.k
+          }
+        }
+      }
 
-        // Inner glass lens fill.
-        ctx.fillStyle = root.lensFillColor
-        ctx.beginPath()
-        ctx.arc(13.8 * k, 13.8 * k, 6.2 * k, 0, Math.PI * 2)
-        ctx.fill()
+      // Layer 2: Inner glass lens fill.
+      Rectangle {
+        x: 7.6 * searchIconBox.k
+        y: 7.6 * searchIconBox.k
+        width: 12.4 * searchIconBox.k
+        height: 12.4 * searchIconBox.k
+        radius: width / 2
+        color: root.lensFillColor
+        antialiasing: true
+      }
 
-        // Outer lens ring in theme accent.
-        ctx.strokeStyle = root.ringColor
-        ctx.lineWidth = 2.8 * k
-        ctx.beginPath()
-        ctx.arc(13.8 * k, 13.8 * k, 7.2 * k, 0, Math.PI * 2)
-        ctx.stroke()
+      // Layer 3: Outer lens ring in theme accent.
+      Rectangle {
+        x: 5.2 * searchIconBox.k
+        y: 5.2 * searchIconBox.k
+        width: 17.2 * searchIconBox.k
+        height: 17.2 * searchIconBox.k
+        radius: width / 2
+        color: "transparent"
+        border.width: 2.8 * searchIconBox.k
+        border.color: root.ringColor
+        antialiasing: true
+      }
 
-        // Subtle glass glint arc.
-        ctx.save()
-        ctx.strokeStyle = root.glintColor
-        ctx.lineWidth = 1.6 * k
-        ctx.lineCap = "round"
-        ctx.beginPath()
-        ctx.arc(13.8 * k, 13.8 * k, 4.3 * k, Math.PI * 1.12, Math.PI * 1.48)
-        ctx.stroke()
-        ctx.restore()
+      // Layer 4: Subtle glass glint arc.
+      Shape {
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        asynchronous: false
+
+        ShapePath {
+          fillColor: "transparent"
+          strokeColor: root.glintColor
+          strokeWidth: 1.6 * searchIconBox.k
+          capStyle: ShapePath.RoundCap
+
+          PathAngleArc {
+            centerX: 13.8 * searchIconBox.k
+            centerY: 13.8 * searchIconBox.k
+            radiusX: 4.3 * searchIconBox.k
+            radiusY: 4.3 * searchIconBox.k
+            startAngle: 201.6
+            sweepAngle: 64.8
+            moveToStart: true
+          }
+        }
       }
     }
   }
 
   // Option 2: Native Omarchy top-bar logo glyph (follows active theme live).
-  PlainText {
-    id: omarchyLogo
-    visible: root.iconStyle === "omarchy"
-    anchors.centerIn: parent
-    text: "\ue900"
-    font.family: "omarchy"
-    font.pixelSize: Math.round(root.iconSize * 0.64)
-    color: root.hovered ? Commons.Color.accent : Commons.Color.foreground
-    scale: root.hovered ? 1.06 : 1.0
+  Component {
+    id: omarchyIconComp
 
-    Behavior on color { ColorAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic } }
-    Behavior on scale {
-      enabled: !Style.reduceMotion
-      NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
+    PlainText {
+      text: "\ue900"
+      font.family: "omarchy"
+      font.pixelSize: Math.round(root.iconSize * 0.64)
+      color: root.hovered ? Commons.Color.accent : Commons.Color.foreground
+      scale: root.hovered ? 1.06 : 1.0
+
+      Behavior on color { ColorAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic } }
+      Behavior on scale {
+        enabled: !Style.reduceMotion
+        NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
+      }
     }
   }
 
   // Option 3: Windows 11-inspired 2x2 shaded pane grid tinted from Omarchy theme.
-  Item {
-    id: gridIconBox
-    visible: root.iconStyle === "grid"
-    anchors.centerIn: parent
-    readonly property int gridSize: Math.max(14, Math.round(root.iconSize * 0.62))
-    readonly property int paneGap: Math.max(2, Math.round(root.iconSize * 0.06))
-    readonly property int paneSize: Math.max(6, Math.floor((gridSize - paneGap) / 2))
-    readonly property int paneRadius: Style.cornerRadius > 0
-      ? Math.min(3, Math.max(1, Math.round(Style.cornerRadius * 0.35)))
-      : 0
+  Component {
+    id: gridIconComp
 
-    width: paneSize * 2 + paneGap
-    height: paneSize * 2 + paneGap
-    scale: root.hovered ? 1.06 : 1.0
+    Item {
+      id: gridIconBox
+      readonly property int gridSize: Math.max(14, Math.round(root.iconSize * 0.62))
+      readonly property int paneGap: Math.max(2, Math.round(root.iconSize * 0.06))
+      readonly property int paneSize: Math.max(6, Math.floor((gridSize - paneGap) / 2))
+      readonly property int paneRadius: Style.cornerRadius > 0
+        ? Math.min(3, Math.max(1, Math.round(Style.cornerRadius * 0.35)))
+        : 0
 
-    Behavior on scale {
-      enabled: !Style.reduceMotion
-      NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
-    }
+      implicitWidth: paneSize * 2 + paneGap
+      implicitHeight: paneSize * 2 + paneGap
+      width: implicitWidth
+      height: implicitHeight
+      scale: root.hovered ? 1.06 : 1.0
 
-    Grid {
-      anchors.fill: parent
-      columns: 2
-      spacing: gridIconBox.paneGap
-
-      Rectangle {
-        width: gridIconBox.paneSize
-        height: gridIconBox.paneSize
-        radius: gridIconBox.paneRadius
-        color: root.gridTopLeft
+      Behavior on scale {
+        enabled: !Style.reduceMotion
+        NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
       }
-      Rectangle {
-        width: gridIconBox.paneSize
-        height: gridIconBox.paneSize
-        radius: gridIconBox.paneRadius
-        color: root.gridTopRight
-      }
-      Rectangle {
-        width: gridIconBox.paneSize
-        height: gridIconBox.paneSize
-        radius: gridIconBox.paneRadius
-        color: root.gridBottomLeft
-      }
-      Rectangle {
-        width: gridIconBox.paneSize
-        height: gridIconBox.paneSize
-        radius: gridIconBox.paneRadius
-        color: root.gridBottomRight
+
+      Grid {
+        anchors.fill: parent
+        columns: 2
+        spacing: gridIconBox.paneGap
+
+        Rectangle {
+          width: gridIconBox.paneSize
+          height: gridIconBox.paneSize
+          radius: gridIconBox.paneRadius
+          color: root.gridTopLeft
+        }
+        Rectangle {
+          width: gridIconBox.paneSize
+          height: gridIconBox.paneSize
+          radius: gridIconBox.paneRadius
+          color: root.gridTopRight
+        }
+        Rectangle {
+          width: gridIconBox.paneSize
+          height: gridIconBox.paneSize
+          radius: gridIconBox.paneRadius
+          color: root.gridBottomLeft
+        }
+        Rectangle {
+          width: gridIconBox.paneSize
+          height: gridIconBox.paneSize
+          radius: gridIconBox.paneRadius
+          color: root.gridBottomRight
+        }
       }
     }
   }

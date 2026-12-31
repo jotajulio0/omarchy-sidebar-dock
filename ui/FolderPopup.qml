@@ -218,44 +218,15 @@ PanelWindow {
         width: parent.width
         height: Style.space(30)
 
-        Canvas {
+        StackedLayersIcon {
           id: headerIcon
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(20)
           height: Style.space(20)
-          property color strokeColor: Commons.Color.foreground
-          onStrokeColorChanged: requestPaint()
-          onPaint: {
-            var ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            var w = width
-            var h = height
-            ctx.strokeStyle = strokeColor
-            ctx.lineWidth = Math.max(1.5, w * 0.085)
-            ctx.lineJoin = "round"
-            ctx.lineCap = "round"
-
-            ctx.beginPath()
-            ctx.moveTo(w * 0.5, h * 0.14)
-            ctx.lineTo(w * 0.88, h * 0.34)
-            ctx.lineTo(w * 0.5, h * 0.54)
-            ctx.lineTo(w * 0.12, h * 0.34)
-            ctx.closePath()
-            ctx.stroke()
-
-            ctx.beginPath()
-            ctx.moveTo(w * 0.14, h * 0.56)
-            ctx.lineTo(w * 0.5, h * 0.74)
-            ctx.lineTo(w * 0.86, h * 0.56)
-            ctx.stroke()
-
-            ctx.beginPath()
-            ctx.moveTo(w * 0.14, h * 0.73)
-            ctx.lineTo(w * 0.5, h * 0.91)
-            ctx.lineTo(w * 0.86, h * 0.73)
-            ctx.stroke()
-          }
+          strokeColor: Commons.Color.foreground
+          strokeWidthRatio: 0.085
+          minStrokeWidth: 1.5
         }
 
         PlainText {
