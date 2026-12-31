@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "jotajulio0.sidebar-dock",
   "name": "Sidebar Dock",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Júlio César",
   "license": "MIT",
   "description": "Floating-island macOS Sidebar-inspired dock for Omarchy with theme inheritance, macOS magnification, Now Playing, and Trash.",
