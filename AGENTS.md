@@ -26,6 +26,9 @@ ui/
   AppSlot.qml            App icon slot with magnification, media-aware focused title pill, animated multi-window dots/badge, launch pulse, drag-and-drop
   FolderSlot.qml         App Folder dock slot (2x2 member icon grid, empty vector fallback, magnification, drag-and-drop, running dot/pill)
   FolderPopup.qml        Lazy-loaded Sidebar-style App Folder popover PanelWindow with inline edit mode (rename, add/remove apps, ungroup, delete)
+  DirectoryVectorIcon.qml Flat Omarchy-themed geometric vector folder icon (Files-inspired peeking document + optional XDG emblem)
+  DirectorySlot.qml      Pinned filesystem directory dock slot with magnification, drag-and-drop, tooltip, and open indicator
+  DirectoryPopup.qml     Lazy-loaded Sidebar-style directory browser PanelWindow (Qt.labs.folderlistmodel, Grid/List, thumbnails, sort, filter, edit mode)
   AppIcon.qml            Async mipmapped icon loader with bounded decodeSize and crossfade on theme change
   DockSeparator.qml      Orientation-aware centered divider bar
   NowPlayingCard.qml     Horizontal/vertical MPRIS media card with album art, marquee title, transport controls
@@ -53,9 +56,9 @@ scripts/
    - Bound and sanitize user/metadata strings via `sanitizePlainText` / `formatTrackLine`.
    - Guard dotted config mutations in `ConfigModel.setPath` against prototype keys and unknown schema leaves.
 6. **Memory efficiency & surface stability.**
-   - Keep `SettingsWindow.qml`, `AppSearchPopup.qml`, and `FolderPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s.
+   - Keep `SettingsWindow.qml`, `AppSearchPopup.qml`, `FolderPopup.qml`, and `DirectoryPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s.
    - Read `DesktopEntry.actions` on demand only when opening an app context menu (zero persistent memory).
-   - Folders live as `"folder:<id>"` tokens inside `apps.pinned` paired with definitions in `apps.folders`; window claiming routes member windows to the folder without duplicating them in unpinned running apps.
+   - Folders live as `"folder:<id>"` tokens inside `apps.pinned` paired with definitions in `apps.folders`; window claiming routes member windows to the folder without duplicating them in unpinned running apps. Pinned filesystem directories live as `"dir:<id>"` tokens inside `apps.pinned` paired with definitions in `apps.directories`, using non-cached bounded image thumbnails (`sourceSize: 96x96`, `cache: false`) inside `DirectoryPopup.qml`.
    - Keep `DockWindow.qml`'s `popupRoom` constant so opening menus never resizes the layer-shell surface mid-click.
    - Reserve `exclusiveZone` (including `appearance.windowGap`) only when `visibility === "always"`.
    - Represent multi-window apps with lightweight QML `Rectangle`s (dots/count badge) + right-click window switcher — avoid live Wayland screencopy thumbnail previews, which consume significant VRAM/RAM and CPU.
