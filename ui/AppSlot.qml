@@ -20,6 +20,7 @@ Item {
   property int iconSize: 38
   property int baseSlot: 42
   property real targetScale: 1.0
+  property real maxMagnifyScale: 1.45
   property int popOrigin: Item.Bottom
   property real dockRadius: 0
   property string indicatorStyle: "pill"
@@ -89,7 +90,7 @@ Item {
     NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
   }
 
-  readonly property real extraMagnifyAxis: (displayScale - 1.0) * iconSize * 0.52
+  readonly property real extraMagnifyAxis: (displayScale - 1.0) * iconSize * 0.92
   readonly property real slotWidth: vertical ? baseSlot : baseSlot + extraMagnifyAxis + displayedPillExtra
   readonly property real slotHeight: vertical ? baseSlot + extraMagnifyAxis : baseSlot
 
@@ -164,7 +165,7 @@ Item {
 
     AppIcon {
       anchors.fill: parent
-      decodeSize: Math.round(root.iconSize * 2)
+      decodeSize: Math.min(192, Math.round(root.iconSize * Math.max(2, root.maxMagnifyScale)))
       source: root.dock ? root.dock.iconForKey(root.key) : ""
     }
 

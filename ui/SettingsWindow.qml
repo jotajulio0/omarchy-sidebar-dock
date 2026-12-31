@@ -289,7 +289,7 @@ PanelWindow {
               label: win.tr("settings.magnify.scale")
               displayValue: (win.cfg ? win.cfg.magnify.scale.toFixed(2) : "1.45") + "×"
               minimum: 1.0
-              maximum: 1.8
+              maximum: 3.0
               step: 0.05
               integer: false
               value: win.cfg ? win.cfg.magnify.scale : 1.45
