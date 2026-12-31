@@ -13,7 +13,7 @@ Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero ext
 - **App search trigger** — launches `omarchy menu` by default or switches to a lazy-loaded centered Raycast-inspired search overlay `PanelWindow` (running/pinned prioritization, inline descriptions, status tags, keyboard navigation, and `Ctrl+P` to pin/unpin).
 - **Pinned vs. unpinned separation** — separates pinned applications from running unpinned applications with an orientation-aware divider bar, plus drag-and-drop reordering and drag-to-pin promotion.
 - **App Folders (Sidebar-style)** — group apps into compact 2x2 preview folders that open a lazy-loaded popover card with inline renaming, add/remove app search, running/focused indicators, ungroup, and delete. Right-click any app (`New Folder with App...` / `Move to "..."`) or the dock background (`New Folder...`).
-- **Pinned Directories (Dock Folders)** — pin real filesystem folders (`~/Downloads`, `~/Documents`, `~/Pictures`, `~/Videos`, `~/Music`, `~/Projects`, `~`, or any custom path) with flat Omarchy-themed vector folder icons inspired by Omarchy's Files icon. Opens a lazy-loaded popover browser supporting Grid/List views, image thumbnails, subfolder navigation, live filtering, sorting, hidden-files toggle, and inline editing.
+- **Pinned Directories (Dock Folders)** — pin real filesystem folders (`~/Downloads`, `~/Documents`, `~/Pictures`, `~/Videos`, `~/Music`, `~/Projects`, `~`, or any custom path) with razor-sharp GPU vector folder icons (`QtQuick.Shapes` `CurveRenderer`) inspired by Omarchy's Files icon. Left-clicking opens your default file manager directly at that path; right-click to edit the name, path, or preset, or remove it from the dock.
 - **App-specific `.desktop` actions** — right-click menus natively surface each app's freedesktop `[Desktop Action ...]` entries (e.g., Brave's `New Window` / `New Incognito Window`, Zed's `Open a new workspace`) directly from `Quickshell.DesktopEntry.actions` with zero extra background overhead.
 - **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`) scoped strictly to App icons (excluding Search, Now Playing, and Trash, and pausing cleanly while a context menu is open).
 - **Focused window title pill** — optionally expands the currently focused app into a Sidebar-inspired `[Icon + Title]` pill on horizontal docks, fed directly by Wayland `ToplevelManager` with zero extra IPC. Automatically hides when the focused app is actively playing media inside the visible Now Playing card.
@@ -125,9 +125,9 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-rel
 | `appearance` | `background` | `glassy`, `opaque`, `auto`, `none` | Surface style; `glassy` and `auto` use Hyprland blur |
 | `appearance` | `radiusMode` | `theme`, `rounded`, `pill`, `sharp` | `theme` inherits Hyprland `decoration:rounding` directly |
 | `appearance` | `windowGap` | `0–24` | Extra spacing between the dock and tiled windows in `always` mode |
-| `magnify` | `enabled` / `scale` / `radius` | `bool` / `1.0–1.8` / `1.5–4.0` | macOS-style cosine magnification wave (app icons only) |
+| `magnify` | `enabled` / `scale` / `radius` | `bool` / `1.0–3.0` / `1.5–4.0` | macOS-style cosine magnification wave (app icons only) |
 | `apps` | `folders` | `[{ id, name, apps }]` | App Folder definitions referenced in `apps.pinned` via `"folder:<id>"` tokens |
-| `apps` | `directories` | `[{ id, name, path, viewMode, sortBy, sortReversed, showHidden }]` | Pinned filesystem directory definitions referenced in `apps.pinned` via `"dir:<id>"` tokens |
+| `apps` | `directories` | `[{ id, name, path }]` | Pinned filesystem directory definitions referenced in `apps.pinned` via `"dir:<id>"` tokens |
 | `apps` | `showFocusedTitle` / `focusedTitleMaxWidth` | `bool` / `80–220` | Sidebar-style expanded pill showing the focused window title |
 | `apps` | `multiWindowIndicator` | `dots`, `badge`, `both`, `off` | Lightweight multi-window indicator style |
 | `search` | `action` | `omarchy-menu`, `popup` | Trigger Omarchy menu or built-in quick search popup |
