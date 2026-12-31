@@ -60,10 +60,25 @@ Item {
     return cleanName
   }
 
-  property point _pressPoint
+  property point _pressInWindow: Qt.point(0, 0)
+  property point _pointerInWindow: Qt.point(0, 0)
   property bool _dragged: false
   property bool _isLifted: false
-  property real _dragDelta: 0
+
+  readonly property real _slotCenterAxisInWindow: {
+    if (!root._isLifted || !root.dockWindow) return 0
+    const _dep = root.dockWindow.islandContentOriginX
+      + root.dockWindow.islandContentOriginY
+      + root.x + root.y + root.width + root.height
+      + (root.parent ? root.parent.x + root.parent.y : 0)
+      + (root.parent && root.parent.parent ? root.parent.parent.x + root.parent.parent.y : 0)
+    if (_dep !== _dep) return 0
+    const c = root.mapToItem(root.dockWindow.contentItem, root.width / 2, root.height / 2)
+    return root.vertical ? c.y : c.x
+  }
+  readonly property real _dragOffset: root._isLifted
+    ? ((root.vertical ? root._pointerInWindow.y : root._pointerInWindow.x) - root._slotCenterAxisInWindow)
+    : 0
 
   implicitWidth: slotWidth
   implicitHeight: slotHeight
@@ -73,17 +88,14 @@ Item {
   Item {
     id: iconWrap
     x: Math.round((root.width - width) / 2)
+      + (root._isLifted && !root.vertical ? Math.round(root._dragOffset) : 0)
     y: Math.round((root.height - height) / 2)
+      + (root._isLifted && root.vertical ? Math.round(root._dragOffset) : 0)
     width: root.iconSize
     height: root.iconSize
     scale: root._isLifted ? 1.12 : root.displayScale
-    transformOrigin: root.popOrigin
+    transformOrigin: root._isLifted ? Item.Center : root.popOrigin
     opacity: root._isLifted ? 0.85 : 1.0
-
-    transform: Translate {
-      x: root.vertical ? 0 : (root._isLifted ? root._dragDelta : 0)
-      y: root.vertical ? (root._isLifted ? root._dragDelta : 0) : 0
-    }
 
     DirectoryVectorIcon {
       anchors.fill: parent
@@ -127,18 +139,22 @@ Item {
 
     onPressed: function(event) {
       root._dragged = false
-      root._dragDelta = 0
       if (event.button === Qt.LeftButton && root.dockWindow) {
-        root._pressPoint = root.mapToItem(root.dockWindow.islandContent, event.x, event.y)
+        const wPt = root.mapToItem(root.dockWindow.contentItem, event.x, event.y)
+        root._pressInWindow = wPt
+        root._pointerInWindow = wPt
       }
     }
 
     onPositionChanged: function(event) {
       if (!(pressedButtons & Qt.LeftButton) || !root.dockWindow) return
-      var pt = root.mapToItem(root.dockWindow.islandContent, event.x, event.y)
-      var delta = root.vertical ? pt.y - root._pressPoint.y : pt.x - root._pressPoint.x
+      const wPt = root.mapToItem(root.dockWindow.contentItem, event.x, event.y)
+      root._pointerInWindow = wPt
+      const pressDelta = root.vertical
+        ? wPt.y - root._pressInWindow.y
+        : wPt.x - root._pressInWindow.x
       if (!root._isLifted) {
-        if (Math.abs(delta) < Style.space(6)) return
+        if (Math.abs(pressDelta) < Style.space(6)) return
         root._dragged = true
         root._isLifted = true
         root.dockWindow.hideTooltip(root)
@@ -149,22 +165,21 @@ Item {
         }
         root.dockWindow.beginAppDrag(root.key, true, root.index)
       }
-      root._dragDelta = delta
-      root.dockWindow.updateAppDrag(pt)
+      root.dockWindow.updateAppDragFromWindow(wPt)
     }
 
     onReleased: function(event) {
       if (!root._isLifted) return
-      var pt = root.dockWindow ? root.mapToItem(root.dockWindow.islandContent, event.x, event.y) : Qt.point(0, 0)
+      const wPt = root.dockWindow
+        ? root.mapToItem(root.dockWindow.contentItem, event.x, event.y)
+        : root._pointerInWindow
       root._isLifted = false
-      root._dragDelta = 0
-      if (root.dockWindow) root.dockWindow.finishAppDrag(pt)
+      if (root.dockWindow) root.dockWindow.finishAppDragFromWindow(wPt)
     }
 
     onCanceled: {
       if (root._isLifted) {
         root._isLifted = false
-        root._dragDelta = 0
         if (root.dockWindow) root.dockWindow.cancelAppDrag()
       }
     }

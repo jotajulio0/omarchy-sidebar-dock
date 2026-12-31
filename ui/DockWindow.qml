@@ -235,6 +235,15 @@ PanelWindow {
     )
   }
 
+  // Reactive island-content origin in window.contentItem coordinates so dragged
+  // icons and drop indicators stay aligned even as magnification collapses.
+  readonly property real islandContentOriginX: island.x + islandContent.x
+  readonly property real islandContentOriginY: island.y + islandContent.y
+  property point dragPointerWindow: Qt.point(0, 0)
+
+  onIslandContentOriginXChanged: if (window.dragging && !window.vertical) window.updateAppDragFromWindow(window.dragPointerWindow)
+  onIslandContentOriginYChanged: if (window.dragging && window.vertical) window.updateAppDragFromWindow(window.dragPointerWindow)
+
   // Drag-and-drop state.
   property bool dragging: false
   property string dragKey: ""
@@ -250,6 +259,22 @@ PanelWindow {
     window.dragFromIndex = fromIndex
     window.dragTargetIndex = fromPinned ? fromIndex : -1
     window.dragTargetsPin = fromPinned
+  }
+
+  function updateAppDragFromWindow(windowPoint) {
+    window.dragPointerWindow = windowPoint
+    window.updateAppDrag(Qt.point(
+      windowPoint.x - window.islandContentOriginX,
+      windowPoint.y - window.islandContentOriginY
+    ))
+  }
+
+  function finishAppDragFromWindow(windowPoint) {
+    window.dragPointerWindow = windowPoint
+    window.finishAppDrag(Qt.point(
+      windowPoint.x - window.islandContentOriginX,
+      windowPoint.y - window.islandContentOriginY
+    ))
   }
 
   function updateAppDrag(contentPoint) {
@@ -302,6 +327,7 @@ PanelWindow {
     window.dragFromIndex = -1
     window.dragTargetIndex = -1
     window.dragTargetsPin = false
+    window.dragPointerWindow = Qt.point(0, 0)
     if (window.autohide) hideTimer.restart()
   }
 
