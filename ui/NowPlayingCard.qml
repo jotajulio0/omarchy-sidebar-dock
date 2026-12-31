@@ -42,6 +42,10 @@ Item {
     if (hasMedia) return media.title || media.trackLine
     return dock ? dock.tr("media.nothingPlaying") : ""
   }
+  onTitleLineChanged: {
+    tickerTrack.x = 0
+    if (marquee.running) marquee.restart()
+  }
   readonly property string artistLine: (hasMedia && media && media.artist) ? media.artist : ""
   readonly property string fallbackIcon: {
     if (!dock || !media) return ""
@@ -176,31 +180,70 @@ Item {
           height: trackText.implicitHeight
           clip: true
 
-          PlainText {
-            id: trackText
+          TextMetrics {
+            id: titleMetrics
+            font: trackText.font
             text: root.titleLine
-            font.pixelSize: Style.font.caption
-            font.bold: root.hasMedia
-            color: root.hasMedia ? Commons.Color.foreground : Util.alpha(Commons.Color.foreground, 0.55)
+          }
 
-            readonly property bool needsScroll: implicitWidth > titleClip.width
+          readonly property real textSpan: Math.ceil(titleMetrics.advanceWidth)
+          readonly property bool needsScroll: textSpan > width
+          readonly property bool marqueeActive: root.scrollText
+            && needsScroll
+            && root.isPlaying
+            && root.activeVisible
+            && root.revealProgress >= 0.99
+            && root.dockShown
+            && !root.vertical
+            && !Style.reduceMotion
+          readonly property real gap: 36
+          readonly property real cycleSpan: textSpan + gap
 
-            NumberAnimation on x {
-              id: marquee
-              running: root.scrollText
-                && trackText.needsScroll
-                && root.isPlaying
-                && root.activeVisible
-                && root.revealProgress >= 0.99
-                && root.dockShown
-                && !root.vertical
-                && !Style.reduceMotion
-              loops: Animation.Infinite
+          Item {
+            id: tickerTrack
+            x: 0
+            y: 0
+            width: titleClip.marqueeActive ? titleClip.cycleSpan + titleClip.textSpan : titleClip.width
+            height: trackText.implicitHeight
+
+            PlainText {
+              id: trackText
+              x: 0
+              width: titleClip.marqueeActive ? titleClip.textSpan : titleClip.width
+              elide: titleClip.marqueeActive ? Text.ElideNone : Text.ElideRight
+              maximumLineCount: 1
+              text: root.titleLine
+              font.pixelSize: Style.font.caption
+              font.bold: root.hasMedia
+              color: root.hasMedia ? Commons.Color.foreground : Util.alpha(Commons.Color.foreground, 0.55)
+            }
+
+            PlainText {
+              id: trackTextClone
+              visible: titleClip.marqueeActive
+              x: titleClip.cycleSpan
+              width: titleClip.textSpan
+              maximumLineCount: 1
+              text: root.titleLine
+              font: trackText.font
+              color: trackText.color
+            }
+          }
+
+          SequentialAnimation {
+            id: marquee
+            running: titleClip.marqueeActive
+            loops: Animation.Infinite
+            onRunningChanged: if (!running) tickerTrack.x = 0
+
+            PauseAnimation { duration: Style.duration(1400) }
+            NumberAnimation {
+              target: tickerTrack
+              property: "x"
               from: 0
-              to: -(trackText.implicitWidth + 24)
-              duration: Style.duration(Math.max(4500, trackText.implicitWidth * 28))
+              to: -titleClip.cycleSpan
+              duration: Style.duration(Math.max(3000, Math.round(titleClip.cycleSpan * 32)))
               easing.type: Easing.Linear
-              onRunningChanged: if (!running) trackText.x = 0
             }
           }
 
