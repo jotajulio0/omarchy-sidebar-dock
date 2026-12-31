@@ -24,6 +24,9 @@ Item {
   property real dockRadius: 0
   property string indicatorStyle: "pill"
   property string indicatorColorMode: "accent"
+  property bool showFocusedTitle: true
+  property int focusedTitleMaxWidth: 130
+  property bool nowPlayingVisible: false
   property bool dragActive: false
 
   readonly property var itemData: dock ? dock.itemFor(key) : null
@@ -33,11 +36,25 @@ Item {
   readonly property var previewApps: folderApps.slice(0, 4)
   readonly property bool running: !!itemData && itemData.running
   readonly property bool focused: !!itemData && itemData.focused
+  readonly property string focusedTitle: dock && itemData ? dock.focusedTitleFor(itemData, nowPlayingVisible) : ""
   readonly property bool hovered: mouse.containsMouse && !dragActive
   readonly property bool isOpen: !!dock && !!dock.openFolderState && dock.openFolderState.folderId === folderId
 
+  readonly property bool titlePillActive: !vertical
+    && showFocusedTitle
+    && focused
+    && focusedTitle.length > 0
+    && !dragActive
+
+  readonly property real measuredTitleWidth: titlePillActive
+    ? Math.min(focusedTitleMaxWidth, Math.ceil(titleMetrics.advanceWidth))
+    : 0
+  readonly property real pillExtraWidth: titlePillActive
+    ? Math.max(0, measuredTitleWidth + 18)
+    : 0
+
   // Velocity-preserving SmoothedAnimation keeps magnify fluid as the pointer glides across icons.
-  property real displayScale: dragActive ? 1.0 : targetScale
+  property real displayScale: (dragActive || titlePillActive) ? 1.0 : targetScale
   Behavior on displayScale {
     enabled: !Style.reduceMotion && !root.dragActive
     SmoothedAnimation {
@@ -47,8 +64,14 @@ Item {
     }
   }
 
+  property real displayedPillExtra: pillExtraWidth
+  Behavior on displayedPillExtra {
+    enabled: !Style.reduceMotion && !root.dragActive
+    NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+  }
+
   readonly property real extraMagnifyAxis: (displayScale - 1.0) * iconSize * 0.92
-  readonly property real slotWidth: vertical ? baseSlot : baseSlot + extraMagnifyAxis
+  readonly property real slotWidth: vertical ? baseSlot : baseSlot + extraMagnifyAxis + displayedPillExtra
   readonly property real slotHeight: vertical ? baseSlot + extraMagnifyAxis : baseSlot
   readonly property color indicatorColor: indicatorColorMode === "foreground"
     ? Commons.Color.foreground : Commons.Color.accent
@@ -80,14 +103,48 @@ Item {
     ? ((root.vertical ? root._pointerInWindow.y : root._pointerInWindow.x) - root._slotCenterAxisInWindow)
     : 0
 
+  TextMetrics {
+    id: titleMetrics
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    text: root.focusedTitle
+  }
+
+  Component {
+    id: emptyFolderIconComp
+    StackedLayersIcon {
+      strokeColor: Util.alpha(Commons.Color.foreground, 0.78)
+    }
+  }
+
   implicitWidth: slotWidth
   implicitHeight: slotHeight
   z: _isLifted ? 20 : (hovered ? 4 : Math.round((displayScale - 1.0) * 10))
 
+  // Focused window pill backdrop (matches AppSlot Sidebar style).
+  Rectangle {
+    id: pillBg
+    visible: root.displayedPillExtra > 1
+    anchors.fill: parent
+    anchors.topMargin: 1
+    anchors.bottomMargin: 1
+    radius: root.dockRadius > 0
+      ? Math.min(Math.round(height * 0.34), Math.max(4, root.dockRadius - 2))
+      : 0
+    color: Util.alpha(Commons.Color.accent, root.hovered ? 0.24 : 0.18)
+    border.width: 1
+    border.color: Util.alpha(Commons.Color.accent, 0.36)
+    opacity: root.titlePillActive ? 1.0 : 0.0
+
+    Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+    Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+  }
+
   // Folder rounded square container with 2x2 preview icons.
   Rectangle {
     id: iconWrap
-    x: Math.round((root.width - width) / 2)
+    x: (root.titlePillActive ? 6 : Math.round((root.width - width) / 2))
       + (root._isLifted && !root.vertical ? Math.round(root._dragOffset) : 0)
     y: Math.round((root.height - height) / 2)
       + (root._isLifted && root.vertical ? Math.round(root._dragOffset) : 0)
@@ -126,53 +183,39 @@ Item {
       }
     }
 
-    // Empty folder fallback glyph (geometric stacked layers matching Omarchy palette).
-    Canvas {
-      visible: root.previewApps.length === 0
+    // Lazy GPU vector fallback glyph (loaded only when folder has no apps).
+    Loader {
+      active: root.previewApps.length === 0
       anchors.centerIn: parent
       width: Math.round(root.iconSize * 0.56)
       height: Math.round(root.iconSize * 0.56)
-      property color strokeColor: Util.alpha(Commons.Color.foreground, 0.78)
-      onStrokeColorChanged: requestPaint()
-      onPaint: {
-        var ctx = getContext("2d")
-        ctx.clearRect(0, 0, width, height)
-        var w = width
-        var h = height
-        ctx.strokeStyle = strokeColor
-        ctx.lineWidth = Math.max(1.4, w * 0.09)
-        ctx.lineJoin = "round"
-        ctx.lineCap = "round"
-
-        // Top diamond.
-        ctx.beginPath()
-        ctx.moveTo(w * 0.5, h * 0.14)
-        ctx.lineTo(w * 0.88, h * 0.34)
-        ctx.lineTo(w * 0.5, h * 0.54)
-        ctx.lineTo(w * 0.12, h * 0.34)
-        ctx.closePath()
-        ctx.stroke()
-
-        // Middle chevron.
-        ctx.beginPath()
-        ctx.moveTo(w * 0.14, h * 0.56)
-        ctx.lineTo(w * 0.5, h * 0.74)
-        ctx.lineTo(w * 0.86, h * 0.56)
-        ctx.stroke()
-
-        // Bottom chevron.
-        ctx.beginPath()
-        ctx.moveTo(w * 0.14, h * 0.73)
-        ctx.lineTo(w * 0.5, h * 0.91)
-        ctx.lineTo(w * 0.86, h * 0.73)
-        ctx.stroke()
-      }
+      sourceComponent: emptyFolderIconComp
     }
+  }
+
+  // Focused member app window title text inside expanded pill.
+  PlainText {
+    id: titleLabel
+    visible: root.titlePillActive && root.displayedPillExtra > 12
+    anchors.verticalCenter: parent.verticalCenter
+    anchors.left: iconWrap.right
+    anchors.leftMargin: 7
+    anchors.right: parent.right
+    anchors.rightMargin: 9
+    elide: Text.ElideRight
+    maximumLineCount: 1
+    text: root.focusedTitle
+    color: Commons.Color.foreground
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    opacity: root.titlePillActive ? 1.0 : 0.0
+
+    Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
   }
 
   // Running / focused indicator dot or pill when any app inside this folder is running.
   Rectangle {
-    visible: root.running
+    visible: root.running && !root.titlePillActive
     readonly property bool pillShape: root.indicatorStyle === "pill" && root.focused
     color: root.focused
       ? root.indicatorColor

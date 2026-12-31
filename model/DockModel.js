@@ -184,6 +184,7 @@ function summarizeWindows(windows) {
   var focused = false
   var focusedIndex = -1
   var focusedAddress = ""
+  var focusedAppKey = ""
   var minimized = false
   var focusedTitle = ""
   for (var i = 0; i < windows.length; i++) {
@@ -193,6 +194,7 @@ function summarizeWindows(windows) {
       if (focusedIndex < 0) {
         focusedIndex = i
         focusedAddress = String(w.address || "")
+        focusedAppKey = normalizeId(w.key)
       }
       if (!focusedTitle && w.title) focusedTitle = sanitizePlainText(w.title, 120)
     }
@@ -204,6 +206,7 @@ function summarizeWindows(windows) {
     focused: focused,
     focusedIndex: focusedIndex,
     focusedAddress: focusedAddress,
+    focusedAppKey: focusedAppKey,
     focusedTitle: focusedTitle,
     minimized: minimized
   }
@@ -303,6 +306,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories)
         focused: false,
         focusedIndex: -1,
         focusedAddress: "",
+        focusedAppKey: "",
         focusedTitle: "",
         minimized: false
       }
@@ -337,6 +341,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories)
         focused: false,
         focusedIndex: -1,
         focusedAddress: "",
+        focusedAppKey: "",
         focusedTitle: "",
         minimized: false
       }
@@ -366,6 +371,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories)
         focused: false,
         focusedIndex: -1,
         focusedAddress: "",
+        focusedAppKey: "",
         focusedTitle: "",
         minimized: false
       }
@@ -411,6 +417,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories)
     pe.focused = ps.focused
     pe.focusedIndex = ps.focusedIndex
     pe.focusedAddress = ps.focusedAddress
+    pe.focusedAppKey = ps.focusedAppKey
     pe.focusedTitle = ps.focusedTitle
     pe.minimized = ps.minimized
 
@@ -435,6 +442,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories)
     unpinned[u].focused = us.focused
     unpinned[u].focusedIndex = us.focusedIndex
     unpinned[u].focusedAddress = us.focusedAddress
+    unpinned[u].focusedAppKey = us.focusedAppKey
     unpinned[u].focusedTitle = us.focusedTitle
     unpinned[u].minimized = us.minimized
   }

@@ -235,11 +235,23 @@ test("buildSplitItems claims folder member windows and avoids unpinned duplicati
   assert.equal(split.pinned[1].folderName, "Creative")
   assert.equal(split.pinned[1].running, true)
   assert.equal(split.pinned[1].focused, true)
+  assert.equal(split.pinned[1].focusedTitle, "Canvas")
+  assert.equal(split.pinned[1].focusedAppKey, "gimp")
   assert.equal(split.pinned[1].memberSummary.gimp.running, true)
   assert.equal(split.pinned[1].memberSummary.gimp.focused, true)
   assert.equal(split.pinned[1].memberSummary.inkscape.running, false)
   // gimp is claimed by folder:f-1 so only kitty appears in unpinned
   assert.deepEqual(split.unpinned.map((i) => i.key), ["kitty"])
+
+  const unfocusedSplit = DockModel.buildSplitItems(
+    ["brave-origin", "folder:f-1"],
+    [{ key: "gimp", hasEntry: true, workspaceId: 1, address: "0x1", focused: false, title: "Canvas" }],
+    true,
+    folders
+  )
+  assert.equal(unfocusedSplit.pinned[1].focused, false)
+  assert.equal(unfocusedSplit.pinned[1].focusedAppKey, "")
+  assert.equal(unfocusedSplit.pinned[1].focusedTitle, "")
 })
 
 test("folder CRUD helpers create, rename, add/remove apps, ungroup, and delete", () => {

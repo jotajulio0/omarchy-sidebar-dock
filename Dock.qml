@@ -31,6 +31,8 @@ Item {
   property var openFolderState: null
   // Lazy-loaded open directory edit popover state ({ dirId, screenName, anchorCoord, dockEdgeOffset } or null).
   property var openDirState: null
+  // Lazy-loaded right-click context menu state ({ kind, itemKey, screenName, anchorCoord, dockEdgeOffset } or null).
+  property var openContextMenuState: null
 
   // Shared translations loaded from i18n/*.json.
   Commons.Translations {
@@ -231,11 +233,21 @@ Item {
       identity: mediaController.identity,
       title: mediaController.title
     }
+    if (item.isFolder) {
+      const focusedKey = item.focusedAppKey || ""
+      if (!focusedKey) return false
+      return DockModel.isActiveMediaApp(
+        { key: focusedKey, focusedTitle: item.focusedTitle || "" },
+        nameForKey(focusedKey),
+        mediaState,
+        nowPlayingVisible
+      )
+    }
     return DockModel.isActiveMediaApp(item, nameForKey(item.key), mediaState, nowPlayingVisible)
   }
 
   function focusedTitleFor(item, nowPlayingVisible) {
-    if (!item || item.isFolder || item.isDirectory || !item.focused) return ""
+    if (!item || item.isDirectory || !item.focused) return ""
     if (isMediaAppPlaying(item, nowPlayingVisible)) return ""
     if (root.activeToplevelTitle.length > 0) return root.activeToplevelTitle
     return item.focusedTitle || ""
@@ -554,6 +566,7 @@ Item {
     root.settingsOpen = false
     root.searchPopupScreen = ""
     root.openDirState = null
+    root.openContextMenuState = null
     root.openFolderState = {
       folderId: String(folderId),
       screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
@@ -777,6 +790,7 @@ Item {
     root.settingsOpen = false
     root.searchPopupScreen = ""
     root.openFolderState = null
+    root.openContextMenuState = null
     root.openDirState = {
       dirId: String(dirId),
       screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
@@ -787,6 +801,37 @@ Item {
 
   function closeDirPopup() {
     root.openDirState = null
+  }
+
+  function openContextMenu(kind, itemKey, screenName, anchorCoord, dockEdgeOffset) {
+    root.settingsOpen = false
+    root.searchPopupScreen = ""
+    root.openFolderState = null
+    root.openDirState = null
+    root.openContextMenuState = {
+      kind: String(kind || ""),
+      itemKey: String(itemKey || ""),
+      screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
+      anchorCoord: isFinite(anchorCoord) ? Number(anchorCoord) : -1,
+      dockEdgeOffset: isFinite(dockEdgeOffset) ? Number(dockEdgeOffset) : 64
+    }
+  }
+
+  function closeContextMenu() {
+    root.openContextMenuState = null
+  }
+
+  // Runs outside lazy popup lifetimes so async directory checks never touch a destroyed window.
+  function addPresetDirectoryAndEdit(screenName, anchorCoord, dockEdgeOffset) {
+    root.addDirectoryVerified(root.nextDefaultPresetPath(), "", function(newDirId) {
+      if (newDirId) {
+        root.openDirPopup(newDirId, screenName, anchorCoord, dockEdgeOffset)
+      } else {
+        root.addDirectoryVerified("~", "Home", function(homeId) {
+          if (homeId) root.openDirPopup(homeId, screenName, anchorCoord, dockEdgeOffset)
+        })
+      }
+    })
   }
 
   function screenByName(name) {
@@ -805,6 +850,7 @@ Item {
       root.settingsOpen = false
       root.openFolderState = null
       root.openDirState = null
+      root.openContextMenuState = null
       if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
       else root.searchPopupScreen = String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : ""))
       return
@@ -822,6 +868,7 @@ Item {
     root.searchPopupScreen = ""
     root.openFolderState = null
     root.openDirState = null
+    root.openContextMenuState = null
     root.settingsOpen = true
   }
 
@@ -950,6 +997,27 @@ Item {
     if (dirPopupLoader.item && root.openDirState) {
       dirPopupLoader.item.screen = root.screenByName(root.openDirState.screenName)
       dirPopupLoader.item.popupState = root.openDirState
+    }
+  }
+
+  // Lazy-loaded right-click context menu PanelWindow (destroys scene graph when closed).
+  Loader {
+    id: contextMenuLoader
+    active: root.openContextMenuState !== null
+    source: Qt.resolvedUrl("ui/ContextMenuPopup.qml")
+    onLoaded: {
+      if (item && root.openContextMenuState) {
+        item.dock = root
+        item.screen = root.screenByName(root.openContextMenuState.screenName)
+        item.popupState = root.openContextMenuState
+      }
+    }
+  }
+
+  onOpenContextMenuStateChanged: {
+    if (contextMenuLoader.item && root.openContextMenuState) {
+      contextMenuLoader.item.screen = root.screenByName(root.openContextMenuState.screenName)
+      contextMenuLoader.item.popupState = root.openContextMenuState
     }
   }
 

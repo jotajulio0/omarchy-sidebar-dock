@@ -16,6 +16,7 @@ PanelWindow {
 
   property var dock: null
   property alias islandContent: islandContentGrid
+  readonly property string myScreenName: window.screen ? String(window.screen.name || "") : ""
   readonly property var cfg: dock ? dock.dockConfig : null
   readonly property string position: cfg ? cfg.position : "bottom"
   readonly property bool vertical: cfg ? cfg.vertical : false
@@ -63,7 +64,6 @@ PanelWindow {
   readonly property bool reservesSpace: shown && monitorActive && visibilityMode === "always"
 
   property bool revealed: false
-  readonly property bool menuOpen: menuKind !== ""
   readonly property bool tucked: !monitorActive || (autohide && !(revealed || menuOpen || dragging))
   readonly property bool contentShown: shown && monitorActive && !tucked
 
@@ -132,7 +132,9 @@ PanelWindow {
   // triggers a Wayland layer-shell surface resize mid-interaction.
   readonly property int magnifyOverflow: magnifyCfg.enabled
     ? Math.ceil(iconSize * (magnifyCfg.scale - 1.0)) + 8 : 0
-  readonly property int popupRoom: Math.max(magnifyOverflow + Style.space(42), Style.space(260))
+  readonly property int popupRoom: vertical
+    ? Math.max(magnifyOverflow + Style.space(42), Style.space(220))
+    : (magnifyOverflow + Style.space(42))
 
   // Background color inheriting Omarchy's live theme palette (dark & light).
   readonly property color islandColor: {
@@ -157,7 +159,7 @@ PanelWindow {
   }
 
   function pillExtraForItem(item) {
-    if (window.vertical || !window.appsCfg.showFocusedTitle || !item || item.isFolder || item.isDirectory || !item.focused) return 0
+    if (window.vertical || !window.appsCfg.showFocusedTitle || !item || item.isDirectory || !item.focused) return 0
     var title = window.dock ? window.dock.focusedTitleFor(item, window.showMediaCard) : ""
     if (!title) return 0
     var w = Math.min(window.appsCfg.focusedTitleMaxWidth, Math.ceil(pillMetrics.advanceWidth))
@@ -347,121 +349,72 @@ PanelWindow {
     }
   }
 
-  // Context menu state ("", "app", "folder", "directory", "trash", "media", "dock").
-  property string menuKind: ""
-  property var menuAppItem: null
-  property Item menuSlot: null
-  property bool confirmEmptyTrash: false
-  readonly property var menuAppActions: (menuKind === "app" && menuAppItem && dock)
-    ? dock.actionsForKey(menuAppItem.key) : []
-  readonly property var menuAvailableFolders: {
-    if (menuKind !== "app" || !menuAppItem || !dock) return []
-    var folders = dock.dockConfig.apps.folders || []
-    var appKey = DockModel.normalizeId(menuAppItem.key)
-    var out = []
-    for (let i = 0; i < folders.length && out.length < 3; i++) {
-      const f = folders[i]
-      if (!f || !f.id) continue
-      const apps = Array.isArray(f.apps) ? f.apps : []
-      if (apps.indexOf(appKey) < 0) out.push(f)
+  // Context menu state delegated to Dock's lazy ContextMenuPopup PanelWindow.
+  readonly property bool menuOpen: !!dock
+    && !!dock.openContextMenuState
+    && dock.openContextMenuState.screenName === myScreenName
+  readonly property string menuKind: menuOpen && dock.openContextMenuState
+    ? String(dock.openContextMenuState.kind || "") : ""
+  onMenuOpenChanged: if (!menuOpen && window.autohide) hideTimer.restart()
+
+  function slotAxisCoord(slot) {
+    if (!slot) return -1
+    if (window.vertical) {
+      const barOffsetY = (window.dock && window.dock.barEdge === "top" && window.screen)
+        ? Math.max(0, window.screen.height - window.height) : 0
+      return slot.mapToItem(window.contentItem, 0, slot.height / 2).y + barOffsetY
     }
-    return out
+    const barOffsetX = (window.dock && window.dock.barEdge === "left" && window.screen)
+      ? Math.max(0, window.screen.width - window.width) : 0
+    return slot.mapToItem(window.contentItem, slot.width / 2, 0).x + barOffsetX
   }
 
   function openAppMenu(item, slot) {
-    if (dock) {
-      dock.closeFolderPopup()
-      dock.closeDirPopup()
+    if (window.dock) {
+      window.dock.openContextMenu("app", item ? item.key : "", window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
     }
-    menuAppItem = item
-    menuSlot = slot
-    confirmEmptyTrash = false
-    menuKind = "app"
   }
   function openFolderMenu(folderItem, slot) {
-    if (dock) {
-      dock.closeFolderPopup()
-      dock.closeDirPopup()
+    if (window.dock) {
+      window.dock.openContextMenu("folder", folderItem ? folderItem.key : "", window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
     }
-    menuAppItem = folderItem
-    menuSlot = slot
-    confirmEmptyTrash = false
-    menuKind = "folder"
   }
   function openDirMenu(dirItem, slot) {
-    if (dock) {
-      dock.closeFolderPopup()
-      dock.closeDirPopup()
+    if (window.dock) {
+      window.dock.openContextMenu("directory", dirItem ? dirItem.key : "", window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
     }
-    menuAppItem = dirItem
-    menuSlot = slot
-    confirmEmptyTrash = false
-    menuKind = "directory"
   }
   function openTrashMenu(slot) {
-    if (dock) {
-      dock.closeFolderPopup()
-      dock.closeDirPopup()
+    if (window.dock) {
+      window.dock.openContextMenu("trash", "", window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
     }
-    menuAppItem = null
-    menuSlot = slot
-    confirmEmptyTrash = false
-    menuKind = "trash"
   }
   function openMediaMenu(slot) {
-    if (dock) {
-      dock.closeFolderPopup()
-      dock.closeDirPopup()
+    if (window.dock) {
+      window.dock.openContextMenu("media", "", window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
     }
-    menuAppItem = null
-    menuSlot = slot
-    confirmEmptyTrash = false
-    menuKind = "media"
   }
   function openDockMenu(slot) {
-    if (dock) {
-      dock.closeFolderPopup()
-      dock.closeDirPopup()
+    if (window.dock) {
+      window.dock.openContextMenu("dock", "", window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
     }
-    menuAppItem = null
-    menuSlot = slot
-    confirmEmptyTrash = false
-    menuKind = "dock"
   }
   function openFolderForSlot(folderId, slot, editMode) {
     if (!window.dock || !folderId) return
-    var screenName = window.screen ? String(window.screen.name || "") : ""
+    var screenName = window.myScreenName
     var edgeOffset = window.edgeMargin + window.islandThickness
-    var coord = -1
-    if (slot) {
-      if (window.vertical) {
-        coord = slot.mapToItem(window.contentItem, 0, slot.height / 2).y
-      } else {
-        coord = slot.mapToItem(window.contentItem, slot.width / 2, 0).x
-      }
-    }
+    var coord = window.slotAxisCoord(slot)
     window.dock.openFolderPopup(folderId, screenName, coord, edgeOffset, !!editMode)
   }
   function openDirForSlot(dirId, slot) {
     if (!window.dock || !dirId) return
-    var screenName = window.screen ? String(window.screen.name || "") : ""
+    var screenName = window.myScreenName
     var edgeOffset = window.edgeMargin + window.islandThickness
-    var coord = -1
-    if (slot) {
-      if (window.vertical) {
-        coord = slot.mapToItem(window.contentItem, 0, slot.height / 2).y
-      } else {
-        coord = slot.mapToItem(window.contentItem, slot.width / 2, 0).x
-      }
-    }
+    var coord = window.slotAxisCoord(slot)
     window.dock.openDirPopup(dirId, screenName, coord, edgeOffset)
   }
   function closeMenu() {
-    menuKind = ""
-    menuAppItem = null
-    menuSlot = null
-    confirmEmptyTrash = false
-    if (window.autohide) hideTimer.restart()
+    if (window.dock && window.menuOpen) window.dock.closeContextMenu()
   }
 
   function popupPosX(slot, popup) {
@@ -499,17 +452,10 @@ PanelWindow {
   implicitWidth: window.vertical ? window.edgeMargin + window.islandThickness + window.popupRoom : 0
   implicitHeight: window.vertical ? 0 : window.edgeMargin + window.islandThickness + window.popupRoom
 
-  // Strict click-through mask: only the island, autohide edge strip, and open menu accept input.
+  // Strict click-through mask: only the island and autohide edge strip accept input.
   mask: Region {
     item: window.contentShown ? island : null
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
-    Region { item: contextMenu.visible ? contextMenu : null }
-  }
-
-  HyprlandFocusGrab {
-    active: window.menuOpen
-    windows: [window]
-    onCleared: window.closeMenu()
   }
 
   Timer {
@@ -709,6 +655,9 @@ PanelWindow {
               dockRadius: window.islandRadius
               indicatorStyle: window.appsCfg.indicatorStyle
               indicatorColorMode: window.appsCfg.indicatorColor
+              showFocusedTitle: window.appsCfg.showFocusedTitle
+              focusedTitleMaxWidth: window.appsCfg.focusedTitleMaxWidth
+              nowPlayingVisible: window.showMediaCard
               dragActive: window.dragging
               targetScale: window.scaleAt(window.restCenterPinned(pinnedDelegate.index))
             }
@@ -832,311 +781,6 @@ PanelWindow {
       text: window.tooltipText
       color: Commons.Color.tooltip.text
       font.pixelSize: Style.font.caption
-    }
-  }
-
-  // Context menu (App / Folder / Trash / Media / Dock).
-  BorderSurface {
-    id: contextMenu
-    visible: window.contentShown && window.menuOpen
-    z: 50
-    width: Math.max(Style.space(180), menuCol.implicitWidth) + contentLeftInset + contentRightInset
-    height: Math.min(window.popupRoom - 16, menuCol.implicitHeight + contentTopInset + contentBottomInset)
-    x: window.popupPosX(window.menuSlot, contextMenu)
-    y: window.popupPosY(window.menuSlot, contextMenu)
-    radius: Style.cornerRadius
-    color: Commons.Color.popups.background
-    borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
-    padding: Style.spacing.sm
-
-    Flickable {
-      id: menuFlick
-      x: contextMenu.contentLeftInset
-      y: contextMenu.contentTopInset
-      width: contextMenu.width - contextMenu.contentLeftInset - contextMenu.contentRightInset
-      height: contextMenu.height - contextMenu.contentTopInset - contextMenu.contentBottomInset
-      contentWidth: width
-      contentHeight: menuCol.implicitHeight
-      clip: true
-      interactive: contentHeight > height
-      boundsBehavior: Flickable.StopAtBounds
-
-      Column {
-        id: menuCol
-        width: menuFlick.width
-
-        // Multi-window switcher when the app has 2+ open windows.
-        Repeater {
-          model: (window.menuKind === "app" && window.menuAppItem && window.menuAppItem.windowCount > 1)
-            ? window.menuAppItem.windows : []
-          delegate: PopupMenuRow {
-            required property var modelData
-            readonly property string wsTag: modelData.minimized
-              ? (window.dock ? window.dock.tr("app.minimized") : "Minimized")
-              : (modelData.workspaceId >= 1 && window.dock
-                ? window.dock.tr("app.workspaceShort").arg(modelData.workspaceId) : "")
-            readonly property string baseTitle: modelData.title && modelData.title.length > 0
-              ? modelData.title : (window.dock && window.menuAppItem ? window.dock.nameForKey(window.menuAppItem.key) : "")
-            text: wsTag ? ("[" + wsTag + "] " + baseTitle.slice(0, 32)) : baseTitle.slice(0, 36)
-            checked: !!modelData.focused
-            onTriggered: {
-              if (window.dock) window.dock.bringForward(modelData)
-              window.closeMenu()
-            }
-          }
-        }
-
-        PanelSeparator {
-          visible: window.menuKind === "app" && !!window.menuAppItem && window.menuAppItem.windowCount > 1
-        }
-
-        // App-specific .desktop actions (e.g. New Window, New Incognito Window).
-        Repeater {
-          model: window.menuAppActions
-          delegate: PopupMenuRow {
-            required property var modelData
-            text: modelData.name
-            onTriggered: {
-              if (window.dock && window.menuAppItem) {
-                window.dock.executeDesktopAction(window.menuAppItem.key, modelData)
-              }
-              window.closeMenu()
-            }
-          }
-        }
-
-        PanelSeparator {
-          visible: window.menuKind === "app" && window.menuAppActions.length > 0
-        }
-
-        // App menu rows.
-        PopupMenuRow {
-          visible: window.menuKind === "app"
-            && !!window.menuAppItem
-            && window.menuAppItem.running
-            && !DockModel.hasNewWindowAction(window.menuAppActions)
-          text: window.dock ? window.dock.tr("app.newWindow") : "New Window"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) window.dock.launchKey(window.menuAppItem.key)
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "app" && !!window.menuAppItem && !!window.dock && !!window.dock.entryForKey(window.menuAppItem.key)
-          text: window.dock && window.menuAppItem
-            ? window.dock.tr(window.menuAppItem.pinned ? "app.unpin" : "app.pin") : ""
-          onTriggered: {
-            if (window.dock && window.menuAppItem) {
-              if (window.menuAppItem.pinned) window.dock.unpinKey(window.menuAppItem.key)
-              else window.dock.pinKey(window.menuAppItem.key)
-            }
-            window.closeMenu()
-          }
-        }
-
-        // Folder assignment actions for apps.
-        Repeater {
-          model: window.menuAvailableFolders
-          delegate: PopupMenuRow {
-            required property var modelData
-            text: window.dock ? window.dock.tr("app.addToFolder").arg(modelData.name) : ("Move to " + modelData.name)
-            onTriggered: {
-              if (window.dock && window.menuAppItem) {
-                window.dock.addAppToFolder(modelData.id, window.menuAppItem.key, true)
-              }
-              window.closeMenu()
-            }
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "app" && !!window.menuAppItem && !!window.dock && !!window.dock.entryForKey(window.menuAppItem.key)
-          text: window.dock ? window.dock.tr("app.newFolderWithApp") : "New Folder with App..."
-          onTriggered: {
-            var item = window.menuAppItem
-            var slot = window.menuSlot
-            var screenName = window.screen ? String(window.screen.name || "") : ""
-            var edgeOffset = window.edgeMargin + window.islandThickness
-            var coord = -1
-            if (slot) {
-              coord = window.vertical
-                ? slot.mapToItem(window.contentItem, 0, slot.height / 2).y
-                : slot.mapToItem(window.contentItem, slot.width / 2, 0).x
-            }
-            window.closeMenu()
-            if (window.dock && item) {
-              var newId = window.dock.createFolder(
-                window.dock.tr("folder.defaultName"),
-                [item.key],
-                -1,
-                item.pinned ? item.key : ""
-              )
-              window.dock.openFolderPopup(newId, screenName, coord, edgeOffset, true)
-            }
-          }
-        }
-
-        PopupMenuRow {
-          visible: window.menuKind === "app" && !!window.menuAppItem && window.menuAppItem.running
-          text: window.dock ? window.dock.tr("app.quit") : "Quit"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) window.dock.quitItem(window.menuAppItem)
-            window.closeMenu()
-          }
-        }
-
-        // Folder context menu rows.
-        PopupMenuRow {
-          visible: window.menuKind === "folder" && !!window.menuAppItem
-          text: window.dock ? window.dock.tr("folder.edit") : "Edit Folder..."
-          onTriggered: {
-            var item = window.menuAppItem
-            var slot = window.menuSlot
-            window.closeMenu()
-            if (item) window.openFolderForSlot(item.folderId, slot, true)
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "folder" && !!window.menuAppItem
-          text: window.dock ? window.dock.tr("folder.ungroup") : "Ungroup Folder"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) window.dock.ungroupFolder(window.menuAppItem.folderId)
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "folder" && !!window.menuAppItem
-          text: window.dock ? window.dock.tr("folder.delete") : "Delete Folder"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) window.dock.deleteFolder(window.menuAppItem.folderId)
-            window.closeMenu()
-          }
-        }
-
-        // Filesystem directory context menu rows.
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuAppItem
-          text: window.dock ? window.dock.tr("directory.openInFiles") : "Open in Files"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) window.dock.openPath(window.menuAppItem.dirPath)
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuAppItem
-          text: window.dock ? window.dock.tr("directory.edit") : "Edit Directory..."
-          onTriggered: {
-            var item = window.menuAppItem
-            var slot = window.menuSlot
-            window.closeMenu()
-            if (item) window.openDirForSlot(item.dirId, slot)
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "directory" && !!window.menuAppItem
-          text: window.dock ? window.dock.tr("directory.remove") : "Remove from Dock"
-          onTriggered: {
-            if (window.dock && window.menuAppItem) window.dock.removeDirectory(window.menuAppItem.dirId)
-            window.closeMenu()
-          }
-        }
-
-        // Dock background menu rows.
-        PopupMenuRow {
-          visible: window.menuKind === "dock"
-          text: window.dock ? window.dock.tr("folder.newFolder") : "New Folder..."
-          onTriggered: {
-            var slot = window.menuSlot
-            window.closeMenu()
-            if (window.dock) {
-              var newId = window.dock.createFolder(window.dock.tr("folder.defaultName"), [])
-              window.openFolderForSlot(newId, slot, true)
-            }
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "dock"
-          text: window.dock ? window.dock.tr("directory.addDirectory") : "Add Directory..."
-          onTriggered: {
-            var slot = window.menuSlot
-            window.closeMenu()
-            if (window.dock) {
-              window.dock.addDirectoryVerified(window.dock.nextDefaultPresetPath(), "", function(newDirId) {
-                if (newDirId) {
-                  window.openDirForSlot(newDirId, slot)
-                } else {
-                  window.dock.addDirectoryVerified("~", "Home", function(homeId) {
-                    if (homeId) window.openDirForSlot(homeId, slot)
-                  })
-                }
-              })
-            }
-          }
-        }
-
-        // Trash menu rows with 2-step empty confirmation.
-        PopupMenuRow {
-          visible: window.menuKind === "trash"
-          text: window.dock ? window.dock.tr("menu.openTrash") : "Open Trash"
-          onTriggered: {
-            if (window.dock) window.dock.trash.openTrash()
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "trash" && !!window.dock && !window.dock.trash.isEmpty && !window.confirmEmptyTrash
-          text: window.dock ? window.dock.tr("menu.emptyTrash") : "Empty Trash..."
-          onTriggered: window.confirmEmptyTrash = true
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "trash" && window.confirmEmptyTrash
-          highlighted: true
-          text: window.dock ? window.dock.tr("menu.confirmEmptyTrash") : "Confirm Empty Trash"
-          onTriggered: {
-            if (window.dock) window.dock.trash.emptyTrash()
-            window.closeMenu()
-          }
-        }
-        PopupMenuRow {
-          visible: window.menuKind === "trash" && window.confirmEmptyTrash
-          text: window.dock ? window.dock.tr("menu.cancel") : "Cancel"
-          onTriggered: window.confirmEmptyTrash = false
-        }
-
-        // Media player switcher rows.
-        PopupMenuRow {
-          visible: window.menuKind === "media" && !!window.dock && window.dock.media.hasMedia
-          text: window.dock ? window.dock.tr("menu.focusPlayer") : "Focus Player Window"
-          onTriggered: {
-            if (window.dock) window.dock.focusPlayerWindow()
-            window.closeMenu()
-          }
-        }
-        Repeater {
-          model: (window.menuKind === "media" && window.dock) ? window.dock.media.rankedPlayers : []
-          delegate: PopupMenuRow {
-            required property var modelData
-            text: window.dock ? window.dock.media.labelFor(modelData) : ""
-            checked: !!window.dock && window.dock.media.activePlayer === modelData
-            onTriggered: {
-              if (window.dock) window.dock.media.selectPlayer(window.dock.media.keyFor(modelData))
-              window.closeMenu()
-            }
-          }
-        }
-
-        PanelSeparator {
-          visible: true
-        }
-
-        // Always available shortcut to Dock Settings.
-        PopupMenuRow {
-          text: window.dock ? window.dock.tr("menu.settings") : "Dock Settings..."
-          onTriggered: {
-            window.closeMenu()
-            if (window.dock) window.dock.openSettings()
-          }
-        }
-      }
     }
   }
 
