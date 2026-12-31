@@ -157,7 +157,7 @@ PanelWindow {
     width: Math.min(parent.width - 64, Style.space(680))
     height: Math.min(parent.height - 96, Style.space(460))
     x: Math.round((parent.width - width) / 2)
-    y: Math.round((parent.height - height) * 0.34)
+    y: Math.round((parent.height - height) / 2)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
