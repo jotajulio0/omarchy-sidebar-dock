@@ -90,6 +90,24 @@ function formatTrackLine(title, artist, maxLen) {
   return combined
 }
 
+// Returns milliseconds remaining before paused media auto-hides, 0 if expired,
+// or -1 when auto-hide does not apply (playing, no media, or disabled).
+function remainingPauseHideMs(isPlaying, hasMedia, pausedSinceMs, nowMs, hideWhenPaused, pauseHideDelaySec) {
+  if (!hideWhenPaused || !hasMedia || isPlaying) return -1
+  var delaySec = Number(pauseHideDelaySec)
+  if (!isFinite(delaySec) || delaySec <= 0) return 0
+  var delayMs = Math.round(delaySec * 1000)
+  var since = Number(pausedSinceMs)
+  var now = Number(nowMs)
+  if (!isFinite(since) || since <= 0 || !isFinite(now)) return delayMs
+  var elapsed = Math.max(0, now - since)
+  return Math.max(0, delayMs - elapsed)
+}
+
+function shouldHidePausedMedia(isPlaying, hasMedia, pausedSinceMs, nowMs, hideWhenPaused, pauseHideDelaySec) {
+  return remainingPauseHideMs(isPlaying, hasMedia, pausedSinceMs, nowMs, hideWhenPaused, pauseHideDelaySec) === 0
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isProxyPlayer: isProxyPlayer,
@@ -98,6 +116,8 @@ if (typeof module !== "undefined") {
     playerLabel: playerLabel,
     rankPlayers: rankPlayers,
     pickActivePlayer: pickActivePlayer,
-    formatTrackLine: formatTrackLine
+    formatTrackLine: formatTrackLine,
+    remainingPauseHideMs: remainingPauseHideMs,
+    shouldHidePausedMedia: shouldHidePausedMedia
   }
 }

@@ -4,6 +4,7 @@
 
 var MINIMIZED_WORKSPACE = "special:minimized"
 var FOLDER_PREFIX = "folder:"
+var DIR_PREFIX = "dir:"
 
 var STAND_INS = [
   { id: "omarchy-terminal", category: "TerminalEmulator" },
@@ -22,6 +23,142 @@ function folderKey(id) {
 function folderIdFromKey(key) {
   var s = String(key === undefined || key === null ? "" : key).trim()
   return s.indexOf(FOLDER_PREFIX) === 0 ? s.slice(FOLDER_PREFIX.length) : ""
+}
+
+function isDirKey(key) {
+  return String(key === undefined || key === null ? "" : key).trim().indexOf(DIR_PREFIX) === 0
+}
+
+function dirKey(id) {
+  var clean = String(id === undefined || id === null ? "" : id).trim()
+  return clean ? (DIR_PREFIX + clean) : ""
+}
+
+function dirIdFromKey(key) {
+  var s = String(key === undefined || key === null ? "" : key).trim()
+  return s.indexOf(DIR_PREFIX) === 0 ? s.slice(DIR_PREFIX.length) : ""
+}
+
+function normalizePinToken(value) {
+  var s = String(value === undefined || value === null ? "" : value).trim()
+  if (isFolderKey(s) || isDirKey(s)) return s
+  return normalizeId(s)
+}
+
+function cleanDirPath(value) {
+  var p = String(value === undefined || value === null ? "" : value)
+  p = p.replace(/[\u0000-\u001F\u007F]+/g, "").trim()
+  if (!p || p.length > 512) return ""
+  p = p.replace(/\/{2,}/g, "/")
+  if (p !== "/" && p !== "~") {
+    p = p.replace(/\/+$/, "")
+  }
+  if (!p) return ""
+  if (p === "~" || p.indexOf("~/") === 0 || p.indexOf("/") === 0) return p
+  return ""
+}
+
+function expandHomePath(path, homeDir) {
+  var p = String(path === undefined || path === null ? "" : path).trim()
+  var home = String(homeDir === undefined || homeDir === null ? "" : homeDir).trim().replace(/\/+$/, "")
+  if (!p) return ""
+  if (p === "~") return home || p
+  if (p.indexOf("~/") === 0) return home ? (home + p.slice(1)) : p
+  return p
+}
+
+function contractHomePath(path, homeDir) {
+  var p = cleanDirPath(path)
+  if (!p) return ""
+  var home = String(homeDir === undefined || homeDir === null ? "" : homeDir).trim().replace(/\/+$/, "")
+  if (!home || p === "~" || p.indexOf("~/") === 0) return p
+  if (p === home) return "~"
+  if (p.indexOf(home + "/") === 0) return "~" + p.slice(home.length)
+  return p
+}
+
+function defaultDirName(path) {
+  var clean = cleanDirPath(path)
+  if (!clean || clean === "~") return "Home"
+  if (clean === "/") return "Root"
+  var idx = clean.lastIndexOf("/")
+  var base = idx >= 0 ? clean.slice(idx + 1) : clean
+  return sanitizePlainText(base, 40) || "Folder"
+}
+
+function directoryBadgeKind(path, homeDir) {
+  var clean = cleanDirPath(path)
+  if (!clean) return "folder"
+  var home = String(homeDir === undefined || homeDir === null ? "" : homeDir).trim().replace(/\/+$/, "")
+  if (clean === "~" || (home && clean === home)) return "home"
+  var idx = clean.lastIndexOf("/")
+  var base = (idx >= 0 ? clean.slice(idx + 1) : clean).toLowerCase()
+  if (["downloads", "download"].indexOf(base) >= 0) return "downloads"
+  if (["documents", "docs"].indexOf(base) >= 0) return "documents"
+  if (["pictures", "photos", "images", "screenshots"].indexOf(base) >= 0) return "pictures"
+  if (["videos", "movies"].indexOf(base) >= 0) return "videos"
+  if (["music", "audio"].indexOf(base) >= 0) return "music"
+  if (["projects", "code", "src", "dev", "repos", "work", "workspace"].indexOf(base) >= 0) return "code"
+  return "folder"
+}
+
+function normalizedSuffix(fileName, suffix) {
+  var s = String(suffix === undefined || suffix === null ? "" : suffix).trim().toLowerCase()
+  if (s.indexOf(".") === 0) s = s.slice(1)
+  if (s) return s
+  var name = String(fileName === undefined || fileName === null ? "" : fileName)
+  var dot = name.lastIndexOf(".")
+  if (dot <= 0 || dot === name.length - 1) return ""
+  return name.slice(dot + 1).toLowerCase()
+}
+
+function isImageSuffix(suffix) {
+  var s = normalizedSuffix("", suffix)
+  return ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif", "ico"].indexOf(s) >= 0
+}
+
+function fileIconCandidates(fileName, suffix) {
+  var s = normalizedSuffix(fileName, suffix)
+  if (s === "pdf") return ["application-pdf", "x-office-document", "text-x-generic"]
+  if (["zip", "tar", "gz", "tgz", "bz2", "xz", "zst", "7z", "rar"].indexOf(s) >= 0) {
+    return ["package-x-generic", "application-x-archive", "text-x-generic"]
+  }
+  if (["mp3", "flac", "wav", "ogg", "opus", "m4a", "aac", "wma"].indexOf(s) >= 0) {
+    return ["audio-x-generic", "text-x-generic"]
+  }
+  if (["mp4", "mkv", "webm", "mov", "avi", "m4v", "wmv"].indexOf(s) >= 0) {
+    return ["video-x-generic", "text-x-generic"]
+  }
+  if (isImageSuffix(s)) {
+    return ["image-x-generic", "text-x-generic"]
+  }
+  if (["sh", "bash", "zsh", "py", "js", "ts", "mjs", "cjs", "qml", "rs", "go", "c", "cpp", "h", "hpp", "lua", "json", "toml", "yaml", "yml", "html", "css", "xml"].indexOf(s) >= 0) {
+    return ["text-x-script", "text-x-generic"]
+  }
+  if (["doc", "docx", "odt", "rtf"].indexOf(s) >= 0) {
+    return ["x-office-document", "text-x-generic"]
+  }
+  if (["xls", "xlsx", "ods", "csv"].indexOf(s) >= 0) {
+    return ["x-office-spreadsheet", "text-x-generic"]
+  }
+  if (["ppt", "pptx", "odp"].indexOf(s) >= 0) {
+    return ["x-office-presentation", "text-x-generic"]
+  }
+  return ["text-x-generic"]
+}
+
+function formatFileSize(bytes) {
+  var n = Number(bytes)
+  if (!isFinite(n) || n <= 0) return "0 B"
+  if (n < 1024) return Math.round(n) + " B"
+  var units = ["KB", "MB", "GB", "TB"]
+  var val = n / 1024
+  var idx = 0
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024
+    idx += 1
+  }
+  return (val >= 10 ? Math.round(val) : Math.round(val * 10) / 10) + " " + units[idx]
 }
 
 function normalizeId(value) {
@@ -190,12 +327,13 @@ function isActiveMediaApp(item, appName, mediaState, nowPlayingVisible) {
   return false
 }
 
-function buildSplitItems(pinnedIds, windows, showUnpinned, folders) {
+function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories) {
   var includeUnpinned = showUnpinned !== false
   var pinned = []
   var unpinned = []
   var byKey = {}
   var folderMap = {}
+  var dirMap = {}
   var foldersByApp = {}
   var hasOwn = Object.prototype.hasOwnProperty
 
@@ -205,11 +343,18 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders) {
     if (f && f.id) folderMap[f.id] = f
   }
 
+  var dirList = Array.isArray(directories) ? directories : []
+  for (var di = 0; di < dirList.length; di++) {
+    var d = dirList[di]
+    if (d && d.id) dirMap[d.id] = d
+  }
+
   function ensureApp(key, isPinned) {
     if (!hasOwn.call(byKey, key)) {
       var entry = {
         key: key,
         isFolder: false,
+        isDirectory: false,
         pinned: isPinned,
         windows: [],
         running: false,
@@ -238,6 +383,7 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders) {
       var folderEntry = {
         key: rawPid,
         isFolder: true,
+        isDirectory: false,
         folderId: fid,
         folderName: sanitizePlainText(fdef.name || "Folder", 40) || "Folder",
         folderApps: memberApps,
@@ -261,6 +407,33 @@ function buildSplitItems(pinnedIds, windows, showUnpinned, folders) {
         if (!hasOwn.call(foldersByApp, mk)) foldersByApp[mk] = []
         foldersByApp[mk].push(folderEntry)
       }
+    } else if (isDirKey(rawPid)) {
+      var did = dirIdFromKey(rawPid)
+      var ddef = hasOwn.call(dirMap, did) ? dirMap[did] : null
+      if (!ddef || hasOwn.call(byKey, rawPid)) continue
+      var dirEntry = {
+        key: rawPid,
+        isFolder: false,
+        isDirectory: true,
+        dirId: did,
+        dirName: sanitizePlainText(ddef.name || defaultDirName(ddef.path), 40) || "Folder",
+        dirPath: String(ddef.path || ""),
+        dirViewMode: String(ddef.viewMode || "grid"),
+        dirSortBy: String(ddef.sortBy || "name"),
+        dirSortReversed: !!ddef.sortReversed,
+        dirShowHidden: !!ddef.showHidden,
+        pinned: true,
+        windows: [],
+        running: false,
+        windowCount: 0,
+        focused: false,
+        focusedIndex: -1,
+        focusedAddress: "",
+        focusedTitle: "",
+        minimized: false
+      }
+      byKey[rawPid] = dirEntry
+      pinned.push(dirEntry)
     } else {
       var pid = normalizeId(rawPid)
       if (pid) ensureApp(pid, true)
@@ -359,10 +532,10 @@ function reorderPins(pinnedIds, fromIndex, toIndex) {
 }
 
 function pinAt(pinnedIds, key, targetIndex) {
-  var normalized = normalizeId(key)
+  var normalized = normalizePinToken(key)
   var list = []
   for (var i = 0; i < (pinnedIds || []).length; i++) {
-    var existing = normalizeId(pinnedIds[i])
+    var existing = normalizePinToken(pinnedIds[i])
     if (existing && existing !== normalized && list.indexOf(existing) === -1) {
       list.push(existing)
     }
@@ -375,10 +548,10 @@ function pinAt(pinnedIds, key, targetIndex) {
 }
 
 function unpin(pinnedIds, key) {
-  var normalized = normalizeId(key)
+  var normalized = normalizePinToken(key)
   var out = []
   for (var i = 0; i < (pinnedIds || []).length; i++) {
-    var existing = normalizeId(pinnedIds[i])
+    var existing = normalizePinToken(pinnedIds[i])
     if (existing && existing !== normalized) out.push(existing)
   }
   return out
@@ -466,12 +639,11 @@ function reorderVisiblePins(rawPinned, visibleKeys, fromVisualIndex, toVisualInd
 // Inserts or moves a key into rawPinned at the position corresponding to
 // targetVisualIndex inside visibleKeys, preserving hidden entries and folders.
 function pinAtVisibleIndex(rawPinned, visibleKeys, key, targetVisualIndex) {
-  var rawKey = String(key === undefined || key === null ? "" : key).trim()
-  var normKey = isFolderKey(rawKey) ? rawKey : normalizeId(rawKey)
+  var normKey = normalizePinToken(key)
   var list = []
   var source = Array.isArray(rawPinned) ? rawPinned : []
   for (var i = 0; i < source.length; i++) {
-    var existing = isFolderKey(source[i]) ? String(source[i]).trim() : normalizeId(source[i])
+    var existing = normalizePinToken(source[i])
     if (existing && existing !== normKey && list.indexOf(existing) === -1) {
       list.push(existing)
     }
@@ -688,6 +860,109 @@ function deleteFolder(pinned, folders, folderId) {
   return { pinned: nextPinned, folders: nextFolders }
 }
 
+// Directory CRUD helpers (pure, return fresh arrays/objects).
+function cloneDirectories(directories) {
+  var list = Array.isArray(directories) ? directories : []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var d = list[i]
+    if (!d || !d.id) continue
+    out.push({
+      id: String(d.id),
+      name: String(d.name || defaultDirName(d.path)),
+      path: String(d.path || ""),
+      viewMode: String(d.viewMode || "grid"),
+      sortBy: String(d.sortBy || "name"),
+      sortReversed: !!d.sortReversed,
+      showHidden: !!d.showHidden
+    })
+  }
+  return out
+}
+
+function generateDirId(directories) {
+  var used = {}
+  var list = Array.isArray(directories) ? directories : []
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && list[i].id) used[list[i].id] = true
+  }
+  var n = 1
+  while (used["d-" + n]) n += 1
+  return "d-" + n
+}
+
+function addDirectory(pinned, directories, path, name, options, insertIndex) {
+  var nextDirs = cloneDirectories(directories)
+  var nextPinned = Array.isArray(pinned) ? pinned.slice() : []
+  var cleanPath = cleanDirPath(path)
+  if (!cleanPath) {
+    return { dirId: "", pinned: nextPinned, directories: nextDirs }
+  }
+  var id = generateDirId(nextDirs)
+  var opts = (options && typeof options === "object") ? options : {}
+  var badge = directoryBadgeKind(cleanPath)
+  var defaultSort = badge === "downloads" ? "modified" : "name"
+  var defaultReversed = badge === "downloads" ? true : false
+  var cleanName = sanitizePlainText(name, 40) || defaultDirName(cleanPath)
+
+  nextDirs.push({
+    id: id,
+    name: cleanName,
+    path: cleanPath,
+    viewMode: opts.viewMode === "list" ? "list" : "grid",
+    sortBy: ["name", "modified", "size", "type"].indexOf(String(opts.sortBy || "")) >= 0
+      ? String(opts.sortBy) : defaultSort,
+    sortReversed: typeof opts.sortReversed === "boolean" ? opts.sortReversed : defaultReversed,
+    showHidden: typeof opts.showHidden === "boolean" ? opts.showHidden : false
+  })
+
+  var token = dirKey(id)
+  if (insertIndex !== undefined && insertIndex !== null && insertIndex >= 0) {
+    var clamped = Math.max(0, Math.min(nextPinned.length, Math.round(insertIndex)))
+    nextPinned.splice(clamped, 0, token)
+  } else {
+    nextPinned.push(token)
+  }
+  return { dirId: id, pinned: nextPinned, directories: nextDirs }
+}
+
+function updateDirectory(directories, dirId, patch) {
+  var nextDirs = cloneDirectories(directories)
+  var p = (patch && typeof patch === "object") ? patch : {}
+  for (var i = 0; i < nextDirs.length; i++) {
+    if (nextDirs[i].id !== dirId) continue
+    if (p.path !== undefined) {
+      var cleanPath = cleanDirPath(p.path)
+      if (cleanPath) nextDirs[i].path = cleanPath
+    }
+    if (p.name !== undefined) {
+      var cleanName = sanitizePlainText(p.name, 40)
+      if (cleanName) nextDirs[i].name = cleanName
+    }
+    if (p.viewMode === "grid" || p.viewMode === "list") {
+      nextDirs[i].viewMode = p.viewMode
+    }
+    if (p.sortBy !== undefined && ["name", "modified", "size", "type"].indexOf(String(p.sortBy)) >= 0) {
+      nextDirs[i].sortBy = String(p.sortBy)
+    }
+    if (typeof p.sortReversed === "boolean") {
+      nextDirs[i].sortReversed = p.sortReversed
+    }
+    if (typeof p.showHidden === "boolean") {
+      nextDirs[i].showHidden = p.showHidden
+    }
+    break
+  }
+  return nextDirs
+}
+
+function removeDirectory(pinned, directories, dirId) {
+  var token = dirKey(dirId)
+  var nextDirs = cloneDirectories(directories).filter(function(d) { return d.id !== dirId })
+  var nextPinned = (Array.isArray(pinned) ? pinned : []).filter(function(item) { return item !== token })
+  return { pinned: nextPinned, directories: nextDirs }
+}
+
 function sanitizePlainText(value, maxLen) {
   var limit = maxLen && maxLen > 0 ? maxLen : 160
   var text = String(value === undefined || value === null ? "" : value)
@@ -701,10 +976,23 @@ if (typeof module !== "undefined") {
   module.exports = {
     MINIMIZED_WORKSPACE: MINIMIZED_WORKSPACE,
     FOLDER_PREFIX: FOLDER_PREFIX,
+    DIR_PREFIX: DIR_PREFIX,
     normalizeId: normalizeId,
+    normalizePinToken: normalizePinToken,
     isFolderKey: isFolderKey,
     folderKey: folderKey,
     folderIdFromKey: folderIdFromKey,
+    isDirKey: isDirKey,
+    dirKey: dirKey,
+    dirIdFromKey: dirIdFromKey,
+    cleanDirPath: cleanDirPath,
+    expandHomePath: expandHomePath,
+    contractHomePath: contractHomePath,
+    defaultDirName: defaultDirName,
+    directoryBadgeKind: directoryBadgeKind,
+    isImageSuffix: isImageSuffix,
+    fileIconCandidates: fileIconCandidates,
+    formatFileSize: formatFileSize,
     isMinimizedWorkspace: isMinimizedWorkspace,
     isDockWindow: isDockWindow,
     claimingEntryId: claimingEntryId,
@@ -733,6 +1021,11 @@ if (typeof module !== "undefined") {
     removeAppFromFolder: removeAppFromFolder,
     ungroupFolder: ungroupFolder,
     deleteFolder: deleteFolder,
+    cloneDirectories: cloneDirectories,
+    generateDirId: generateDirId,
+    addDirectory: addDirectory,
+    updateDirectory: updateDirectory,
+    removeDirectory: removeDirectory,
     magnifyScale: magnifyScale,
     mapPointerToRest: mapPointerToRest,
     sanitizePlainText: sanitizePlainText

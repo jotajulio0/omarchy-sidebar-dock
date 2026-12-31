@@ -266,3 +266,104 @@ test("folder CRUD helpers create, rename, add/remove apps, ungroup, and delete",
   assert.deepEqual(deleted.pinned, ["a"])
   assert.equal(deleted.folders.length, 0)
 })
+
+test("buildSplitItems supports pinned directories mixed with apps and app folders", () => {
+  const folders = [{ id: "f-1", name: "AI", apps: ["chatgpt"] }]
+  const dirs = [{ id: "d-1", name: "Downloads", path: "~/Downloads", viewMode: "grid", sortBy: "modified", sortReversed: true, showHidden: false }]
+  const windows = [
+    { key: "chatgpt", hasEntry: true, workspaceId: 1, address: "0x1", focused: false, title: "Chat" },
+    { key: "kitty", hasEntry: true, workspaceId: 1, address: "0x2", focused: true, title: "Term" }
+  ]
+  const split = DockModel.buildSplitItems(["brave-origin", "folder:f-1", "dir:d-1"], windows, true, folders, dirs)
+  assert.equal(split.pinned.length, 3)
+  assert.equal(split.pinned[0].isDirectory, false)
+  assert.equal(split.pinned[1].isFolder, true)
+  assert.equal(split.pinned[1].isDirectory, false)
+  assert.equal(split.pinned[2].isDirectory, true)
+  assert.equal(split.pinned[2].dirId, "d-1")
+  assert.equal(split.pinned[2].dirName, "Downloads")
+  assert.equal(split.pinned[2].dirPath, "~/Downloads")
+  assert.equal(split.pinned[2].dirSortBy, "modified")
+  assert.equal(split.pinned[2].dirSortReversed, true)
+  assert.deepEqual(split.unpinned.map((i) => i.key), ["kitty"])
+})
+
+test("pin reordering and unpin preserve dir tokens", () => {
+  const raw = ["hidden1", "a", "folder:f-1", "dir:d-1", "b"]
+  const vis = ["a", "folder:f-1", "dir:d-1", "b"]
+  assert.deepEqual(
+    DockModel.reorderVisiblePins(raw, vis, 2, 0),
+    ["hidden1", "dir:d-1", "a", "folder:f-1", "b"]
+  )
+  assert.deepEqual(
+    DockModel.pinAtVisibleIndex(raw, vis, "dir:d-1", 1),
+    ["hidden1", "a", "dir:d-1", "folder:f-1", "b"]
+  )
+  assert.deepEqual(
+    DockModel.unpin(["a", "dir:d-1", "folder:f-1"], "dir:d-1"),
+    ["a", "folder:f-1"]
+  )
+  assert.deepEqual(
+    DockModel.pinAt(["a", "b"], "dir:d-1", 1),
+    ["a", "dir:d-1", "b"]
+  )
+})
+
+test("directory CRUD helpers and path/icon/size utilities work cleanly", () => {
+  const added = DockModel.addDirectory(["a"], [], "~/Downloads", "")
+  assert.equal(added.dirId, "d-1")
+  assert.deepEqual(added.pinned, ["a", "dir:d-1"])
+  assert.equal(added.directories[0].name, "Downloads")
+  assert.equal(added.directories[0].sortBy, "modified")
+  assert.equal(added.directories[0].sortReversed, true)
+
+  const bad = DockModel.addDirectory(added.pinned, added.directories, "relative/path", "Bad")
+  assert.equal(bad.dirId, "")
+  assert.equal(bad.directories.length, 1)
+
+  const updated = DockModel.updateDirectory(added.directories, "d-1", {
+    name: "Drops",
+    viewMode: "list",
+    sortBy: "size",
+    sortReversed: false,
+    showHidden: true
+  })
+  assert.equal(updated[0].name, "Drops")
+  assert.equal(updated[0].viewMode, "list")
+  assert.equal(updated[0].sortBy, "size")
+  assert.equal(updated[0].sortReversed, false)
+  assert.equal(updated[0].showHidden, true)
+
+  const removed = DockModel.removeDirectory(added.pinned, updated, "d-1")
+  assert.deepEqual(removed.pinned, ["a"])
+  assert.equal(removed.directories.length, 0)
+
+  assert.equal(DockModel.expandHomePath("~", "/home/jota"), "/home/jota")
+  assert.equal(DockModel.expandHomePath("~/Downloads", "/home/jota/"), "/home/jota/Downloads")
+  assert.equal(DockModel.expandHomePath("/opt/app", "/home/jota"), "/opt/app")
+  assert.equal(DockModel.contractHomePath("/home/jota", "/home/jota"), "~")
+  assert.equal(DockModel.contractHomePath("/home/jota/Projects/x", "/home/jota"), "~/Projects/x")
+
+  assert.equal(DockModel.directoryBadgeKind("~", "/home/jota"), "home")
+  assert.equal(DockModel.directoryBadgeKind("/home/jota", "/home/jota"), "home")
+  assert.equal(DockModel.directoryBadgeKind("~/Downloads"), "downloads")
+  assert.equal(DockModel.directoryBadgeKind("~/Documents"), "documents")
+  assert.equal(DockModel.directoryBadgeKind("~/Pictures"), "pictures")
+  assert.equal(DockModel.directoryBadgeKind("~/Videos"), "videos")
+  assert.equal(DockModel.directoryBadgeKind("~/Music"), "music")
+  assert.equal(DockModel.directoryBadgeKind("~/Projects"), "code")
+  assert.equal(DockModel.directoryBadgeKind("/opt/custom"), "folder")
+
+  assert.equal(DockModel.isImageSuffix("PNG"), true)
+  assert.equal(DockModel.isImageSuffix("pdf"), false)
+  assert.equal(DockModel.fileIconCandidates("report.pdf", "pdf")[0], "application-pdf")
+  assert.equal(DockModel.fileIconCandidates("archive.tar.gz", "gz")[0], "package-x-generic")
+  assert.equal(DockModel.fileIconCandidates("photo.webp", "webp")[0], "image-x-generic")
+  assert.equal(DockModel.fileIconCandidates("notes.txt", "txt")[0], "text-x-generic")
+
+  assert.equal(DockModel.formatFileSize(0), "0 B")
+  assert.equal(DockModel.formatFileSize(512), "512 B")
+  assert.equal(DockModel.formatFileSize(1434), "1.4 KB")
+  assert.equal(DockModel.formatFileSize(3 * 1024 * 1024 + 200 * 1024), "3.2 MB")
+  assert.equal(DockModel.formatFileSize(1.1 * 1024 * 1024 * 1024), "1.1 GB")
+})

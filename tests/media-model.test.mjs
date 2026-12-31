@@ -40,3 +40,28 @@ test("formatTrackLine handles missing parts and markup-shaped titles safely", ()
   )
   assert.equal(MediaModel.formatTrackLine("x".repeat(50), "y".repeat(50), 20).length, 20)
 })
+
+test("remainingPauseHideMs and shouldHidePausedMedia cover all pause transitions", () => {
+  // Playing, no media, or disabled -> never hide (-1)
+  assert.equal(MediaModel.remainingPauseHideMs(true, true, 1000, 90000, true, 60), -1)
+  assert.equal(MediaModel.remainingPauseHideMs(false, false, 1000, 90000, true, 60), -1)
+  assert.equal(MediaModel.remainingPauseHideMs(false, true, 1000, 90000, false, 60), -1)
+  assert.equal(MediaModel.shouldHidePausedMedia(false, true, 1000, 90000, false, 60), false)
+
+  // Just paused -> full delay remains
+  assert.equal(MediaModel.remainingPauseHideMs(false, true, 10000, 10000, true, 60), 60000)
+  assert.equal(MediaModel.shouldHidePausedMedia(false, true, 10000, 10000, true, 60), false)
+
+  // Mid-countdown
+  assert.equal(MediaModel.remainingPauseHideMs(false, true, 10000, 35000, true, 60), 35000)
+
+  // Expired at exact boundary and beyond
+  assert.equal(MediaModel.remainingPauseHideMs(false, true, 10000, 70000, true, 60), 0)
+  assert.equal(MediaModel.shouldHidePausedMedia(false, true, 10000, 70000, true, 60), true)
+  assert.equal(MediaModel.shouldHidePausedMedia(false, true, 10000, 99999, true, 60), true)
+
+  // Live delay decrease triggers immediate hide; increase unhides with remaining time
+  assert.equal(MediaModel.shouldHidePausedMedia(false, true, 10000, 45000, true, 30), true)
+  assert.equal(MediaModel.remainingPauseHideMs(false, true, 10000, 45000, true, 90), 55000)
+  assert.equal(MediaModel.shouldHidePausedMedia(false, true, 10000, 45000, true, 90), false)
+})

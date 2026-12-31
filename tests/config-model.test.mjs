@@ -161,3 +161,64 @@ test("normalizeConfig validates search.icon enum and defaults to search", () => 
   assert.equal(ConfigModel.normalizeConfig({ search: { icon: "grid" } }).search.icon, "grid")
   assert.equal(ConfigModel.normalizeConfig({ search: { icon: "star" } }).search.icon, "search")
 })
+
+test("normalizeConfig validates nowPlaying pause auto-hide options", () => {
+  const defaults = ConfigModel.defaultConfig()
+  assert.equal(defaults.nowPlaying.hideWhenPaused, true)
+  assert.equal(defaults.nowPlaying.pauseHideDelay, 60)
+
+  const invalid = ConfigModel.normalizeConfig({
+    nowPlaying: { hideWhenPaused: "nope", pauseHideDelay: 1 }
+  })
+  assert.equal(invalid.nowPlaying.hideWhenPaused, true)
+  assert.equal(invalid.nowPlaying.pauseHideDelay, 5)
+
+  const high = ConfigModel.normalizeConfig({
+    nowPlaying: { hideWhenPaused: false, pauseHideDelay: 9999 }
+  })
+  assert.equal(high.nowPlaying.hideWhenPaused, false)
+  assert.equal(high.nowPlaying.pauseHideDelay, 600)
+
+  const toggled = ConfigModel.setPath(defaults, "nowPlaying.hideWhenPaused", false)
+  assert.equal(toggled.nowPlaying.hideWhenPaused, false)
+  const delayed = ConfigModel.setPath(toggled, "nowPlaying.pauseHideDelay", 120)
+  assert.equal(delayed.nowPlaying.pauseHideDelay, 120)
+})
+
+test("normalizeConfig validates directories, normalizes paths, and prunes orphan dir tokens", () => {
+  const cfg = ConfigModel.normalizeConfig({
+    apps: {
+      pinned: ["brave-origin", "dir:d-1", "dir:orphan", "dir:../bad", "dir:d-1", "kitty"],
+      directories: [
+        { id: "d-1", name: "  My\nDownloads  ", path: "~/Downloads///", viewMode: "list", sortBy: "modified", sortReversed: true, showHidden: true },
+        { id: "d-1", name: "Duplicate", path: "~/Documents" },
+        { id: "d-2", path: "relative/unsafe" },
+        { id: "d-3", path: "~" },
+        { id: "d-4", path: "//opt//tools/" }
+      ]
+    }
+  })
+
+  assert.equal(cfg.apps.directories.length, 3)
+  assert.deepEqual(cfg.apps.directories[0], {
+    id: "d-1",
+    name: "My Downloads",
+    path: "~/Downloads",
+    viewMode: "list",
+    sortBy: "modified",
+    sortReversed: true,
+    showHidden: true
+  })
+  assert.equal(cfg.apps.directories[1].id, "d-3")
+  assert.equal(cfg.apps.directories[1].name, "Home")
+  assert.equal(cfg.apps.directories[1].path, "~")
+  assert.equal(cfg.apps.directories[2].id, "d-4")
+  assert.equal(cfg.apps.directories[2].name, "tools")
+  assert.equal(cfg.apps.directories[2].path, "/opt/tools")
+  assert.deepEqual(cfg.apps.pinned, ["brave-origin", "dir:d-1", "kitty"])
+
+  assert.deepEqual(
+    ConfigModel.normalizePinnedList(["brave-origin", "dir:d-1", "dir:../bad"]),
+    ["brave-origin", "dir:d-1"]
+  )
+})

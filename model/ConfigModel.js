@@ -4,6 +4,10 @@
 var FOLDER_PREFIX = "folder:"
 var MAX_FOLDERS = 24
 var MAX_FOLDER_APPS = 32
+var DIR_PREFIX = "dir:"
+var MAX_DIRECTORIES = 16
+var DIR_VIEW_MODES = ["grid", "list"]
+var DIR_SORT_FIELDS = ["name", "modified", "size", "type"]
 
 var POSITIONS = ["bottom", "top", "left", "right"]
 var VISIBILITIES = ["always", "first-app", "hidden", "dodge-maximized"]
@@ -45,6 +49,7 @@ var DEFAULTS = {
   apps: {
     pinned: [],
     folders: [],
+    directories: [],
     showUnpinned: true,
     showSeparator: true,
     indicatorStyle: "pill",
@@ -57,7 +62,9 @@ var DEFAULTS = {
     visibility: "auto",
     maxWidth: 220,
     showAlbumArt: true,
-    scrollText: true
+    scrollText: true,
+    hideWhenPaused: true,
+    pauseHideDelay: 60
   },
   trash: {
     enabled: true,
@@ -149,21 +156,87 @@ function normalizeFolders(rawFolders) {
   return out
 }
 
-function normalizePinnedList(value, fallbackPins, validFolderIds) {
-  var source = Array.isArray(value) ? value : (Array.isArray(fallbackPins) ? fallbackPins : [])
-  var folderMap = null
-  if (validFolderIds && typeof validFolderIds === "object") {
-    folderMap = {}
-    if (Array.isArray(validFolderIds)) {
-      for (var k = 0; k < validFolderIds.length; k++) folderMap[validFolderIds[k]] = true
-    } else {
-      for (var fid in validFolderIds) {
-        if (Object.prototype.hasOwnProperty.call(validFolderIds, fid) && validFolderIds[fid]) {
-          folderMap[fid] = true
-        }
+function isDirToken(value) {
+  var s = String(value === undefined || value === null ? "" : value).trim()
+  if (s.indexOf(DIR_PREFIX) !== 0) return false
+  var id = s.slice(DIR_PREFIX.length)
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(id)
+}
+
+function dirIdFromToken(value) {
+  var s = String(value === undefined || value === null ? "" : value).trim()
+  if (!isDirToken(s)) return ""
+  return s.slice(DIR_PREFIX.length)
+}
+
+function normalizeDirectoryPath(value) {
+  var p = String(value === undefined || value === null ? "" : value)
+  p = p.replace(/[\u0000-\u001F\u007F]+/g, "").trim()
+  if (!p || p.length > 512) return ""
+  p = p.replace(/\/{2,}/g, "/")
+  if (p !== "/" && p !== "~") {
+    p = p.replace(/\/+$/, "")
+  }
+  if (!p) return ""
+  if (p === "~" || p.indexOf("~/") === 0 || p.indexOf("/") === 0) {
+    return p
+  }
+  return ""
+}
+
+function defaultDirectoryName(path) {
+  var clean = normalizeDirectoryPath(path)
+  if (!clean || clean === "~") return "Home"
+  if (clean === "/") return "Root"
+  var idx = clean.lastIndexOf("/")
+  var base = idx >= 0 ? clean.slice(idx + 1) : clean
+  return normalizeFolderName(base, "Folder")
+}
+
+function normalizeDirectories(rawDirs) {
+  if (!Array.isArray(rawDirs)) return []
+  var out = []
+  var seenIds = {}
+  for (var i = 0; i < rawDirs.length && out.length < MAX_DIRECTORIES; i++) {
+    var d = rawDirs[i]
+    if (!d || typeof d !== "object" || Array.isArray(d)) continue
+    var id = normalizeFolderId(d.id)
+    if (!id || seenIds[id]) continue
+    var path = normalizeDirectoryPath(d.path)
+    if (!path) continue
+    seenIds[id] = true
+    out.push({
+      id: id,
+      name: normalizeFolderName(d.name, defaultDirectoryName(path)),
+      path: path,
+      viewMode: pickEnum(d.viewMode, DIR_VIEW_MODES, "grid"),
+      sortBy: pickEnum(d.sortBy, DIR_SORT_FIELDS, "name"),
+      sortReversed: asBool(d.sortReversed, false),
+      showHidden: asBool(d.showHidden, false)
+    })
+  }
+  return out
+}
+
+function buildValidIdMap(validIds) {
+  if (!validIds || typeof validIds !== "object") return null
+  var map = {}
+  if (Array.isArray(validIds)) {
+    for (var k = 0; k < validIds.length; k++) map[validIds[k]] = true
+  } else {
+    for (var id in validIds) {
+      if (Object.prototype.hasOwnProperty.call(validIds, id) && validIds[id]) {
+        map[id] = true
       }
     }
   }
+  return map
+}
+
+function normalizePinnedList(value, fallbackPins, validFolderIds, validDirIds) {
+  var source = Array.isArray(value) ? value : (Array.isArray(fallbackPins) ? fallbackPins : [])
+  var folderMap = buildValidIdMap(validFolderIds)
+  var dirMap = buildValidIdMap(validDirIds)
   var out = []
   var seen = {}
   for (var i = 0; i < source.length; i++) {
@@ -177,6 +250,17 @@ function normalizePinnedList(value, fallbackPins, validFolderIds) {
       if (!seen[token]) {
         seen[token] = true
         out.push(token)
+      }
+      continue
+    }
+    if (rawStr.indexOf(DIR_PREFIX) === 0) {
+      if (!isDirToken(rawStr)) continue
+      var dirId = dirIdFromToken(rawStr)
+      if (dirMap && !dirMap[dirId]) continue
+      var dToken = DIR_PREFIX + dirId
+      if (!seen[dToken]) {
+        seen[dToken] = true
+        out.push(dToken)
       }
       continue
     }
@@ -210,6 +294,11 @@ function normalizeConfig(raw, fallbackPins) {
   for (var fi = 0; fi < normalizedFolders.length; fi++) {
     validFolderIds[normalizedFolders[fi].id] = true
   }
+  var normalizedDirs = normalizeDirectories(apps.directories)
+  var validDirIds = {}
+  for (var di = 0; di < normalizedDirs.length; di++) {
+    validDirIds[normalizedDirs[di].id] = true
+  }
 
   return {
     version: 1,
@@ -237,8 +326,9 @@ function normalizeConfig(raw, fallbackPins) {
       icon: pickEnum(search.icon, SEARCH_ICONS, DEFAULTS.search.icon)
     },
     apps: {
-      pinned: normalizePinnedList(apps.pinned, fallbackPins, validFolderIds),
+      pinned: normalizePinnedList(apps.pinned, fallbackPins, validFolderIds, validDirIds),
       folders: normalizedFolders,
+      directories: normalizedDirs,
       showUnpinned: asBool(apps.showUnpinned, DEFAULTS.apps.showUnpinned),
       showSeparator: asBool(apps.showSeparator, DEFAULTS.apps.showSeparator),
       indicatorStyle: pickEnum(apps.indicatorStyle, INDICATOR_STYLES, DEFAULTS.apps.indicatorStyle),
@@ -251,7 +341,9 @@ function normalizeConfig(raw, fallbackPins) {
       visibility: pickEnum(nowPlaying.visibility, MEDIA_VISIBILITIES, DEFAULTS.nowPlaying.visibility),
       maxWidth: Math.round(clamp(nowPlaying.maxWidth, 160, 320, DEFAULTS.nowPlaying.maxWidth)),
       showAlbumArt: asBool(nowPlaying.showAlbumArt, DEFAULTS.nowPlaying.showAlbumArt),
-      scrollText: asBool(nowPlaying.scrollText, DEFAULTS.nowPlaying.scrollText)
+      scrollText: asBool(nowPlaying.scrollText, DEFAULTS.nowPlaying.scrollText),
+      hideWhenPaused: asBool(nowPlaying.hideWhenPaused, DEFAULTS.nowPlaying.hideWhenPaused),
+      pauseHideDelay: Math.round(clamp(nowPlaying.pauseHideDelay, 5, 600, DEFAULTS.nowPlaying.pauseHideDelay))
     },
     trash: {
       enabled: asBool(trash.enabled, DEFAULTS.trash.enabled),
@@ -304,6 +396,10 @@ if (typeof module !== "undefined") {
     FOLDER_PREFIX: FOLDER_PREFIX,
     MAX_FOLDERS: MAX_FOLDERS,
     MAX_FOLDER_APPS: MAX_FOLDER_APPS,
+    DIR_PREFIX: DIR_PREFIX,
+    MAX_DIRECTORIES: MAX_DIRECTORIES,
+    DIR_VIEW_MODES: DIR_VIEW_MODES,
+    DIR_SORT_FIELDS: DIR_SORT_FIELDS,
     POSITIONS: POSITIONS,
     VISIBILITIES: VISIBILITIES,
     MONITORS: MONITORS,
@@ -328,6 +424,11 @@ if (typeof module !== "undefined") {
     normalizeFolderId: normalizeFolderId,
     normalizeFolderName: normalizeFolderName,
     normalizeFolders: normalizeFolders,
+    isDirToken: isDirToken,
+    dirIdFromToken: dirIdFromToken,
+    normalizeDirectoryPath: normalizeDirectoryPath,
+    defaultDirectoryName: defaultDirectoryName,
+    normalizeDirectories: normalizeDirectories,
     normalizePinnedList: normalizePinnedList
   }
 }
