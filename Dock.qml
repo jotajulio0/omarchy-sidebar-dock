@@ -28,6 +28,8 @@ Item {
   property string searchPopupScreen: ""
   // Lazy-loaded open folder popover state ({ folderId, screenName, anchorCoord, dockEdgeOffset, editMode } or null).
   property var openFolderState: null
+  // Lazy-loaded open directory popover state ({ dirId, screenName, anchorCoord, dockEdgeOffset, editMode } or null).
+  property var openDirState: null
 
   // Shared translations loaded from i18n/*.json.
   Commons.Translations {
@@ -42,7 +44,11 @@ Item {
   }
 
   DockConfig { id: dockConfig }
-  MediaController { id: mediaController }
+  MediaController {
+    id: mediaController
+    hideWhenPaused: dockConfig.nowPlaying.hideWhenPaused
+    pauseHideDelay: dockConfig.nowPlaying.pauseHideDelay
+  }
   TrashController { id: trashController }
 
   ListModel { id: _pinnedModel }
@@ -97,8 +103,14 @@ Item {
     for (let fi = 0; fi < folders.length; fi++) {
       if (folders[fi] && folders[fi].id) folderExists[folders[fi].id] = true
     }
+    var directories = dockConfig.apps.directories || []
+    var dirExists = {}
+    for (let di = 0; di < directories.length; di++) {
+      if (directories[di] && directories[di].id) dirExists[directories[di].id] = true
+    }
     var pinnedIds = (dockConfig.apps.pinned || []).filter(function(id) {
       if (DockModel.isFolderKey(id)) return !!folderExists[DockModel.folderIdFromKey(id)]
+      if (DockModel.isDirKey(id)) return !!dirExists[DockModel.dirIdFromKey(id)]
       return !!DesktopEntries.byId(id)
     })
 
@@ -125,7 +137,7 @@ Item {
       })
     }
 
-    return DockModel.buildSplitItems(pinnedIds, windows, dockConfig.apps.showUnpinned, folders)
+    return DockModel.buildSplitItems(pinnedIds, windows, dockConfig.apps.showUnpinned, folders, directories)
   }
 
   readonly property var pinnedItems: splitState.pinned
@@ -222,7 +234,7 @@ Item {
   }
 
   function focusedTitleFor(item, nowPlayingVisible) {
-    if (!item || item.isFolder || !item.focused) return ""
+    if (!item || item.isFolder || item.isDirectory || !item.focused) return ""
     if (isMediaAppPlaying(item, nowPlayingVisible)) return ""
     if (root.activeToplevelTitle.length > 0) return root.activeToplevelTitle
     return item.focusedTitle || ""
@@ -253,7 +265,7 @@ Item {
   }
 
   function actionsForKey(key) {
-    if (DockModel.isFolderKey(key)) return []
+    if (DockModel.isFolderKey(key) || DockModel.isDirKey(key)) return []
     var entry = entryForKey(key)
     if (!entry) return []
     var raw = entry.actions
@@ -446,18 +458,18 @@ Item {
   }
 
   function isPinned(key) {
-    var resolved = DockModel.isFolderKey(key) ? String(key).trim() : resolveDesktopId(key)
+    var resolved = (DockModel.isFolderKey(key) || DockModel.isDirKey(key)) ? String(key).trim() : resolveDesktopId(key)
     return (dockConfig.apps.pinned || []).indexOf(resolved) >= 0
   }
 
   function pinKey(key, index) {
-    var resolved = DockModel.isFolderKey(key) ? String(key).trim() : resolveDesktopId(key)
+    var resolved = (DockModel.isFolderKey(key) || DockModel.isDirKey(key)) ? String(key).trim() : resolveDesktopId(key)
     var next = DockModel.pinAtVisibleIndex(dockConfig.apps.pinned || [], visiblePinnedKeys(), resolved, index)
     dockConfig.setPinned(next)
   }
 
   function unpinKey(key) {
-    var resolved = DockModel.isFolderKey(key) ? String(key).trim() : resolveDesktopId(key)
+    var resolved = (DockModel.isFolderKey(key) || DockModel.isDirKey(key)) ? String(key).trim() : resolveDesktopId(key)
     var next = DockModel.unpin(dockConfig.apps.pinned || [], resolved)
     dockConfig.setPinned(next)
   }
@@ -534,6 +546,7 @@ Item {
     }
     root.settingsOpen = false
     root.searchPopupScreen = ""
+    root.openDirState = null
     root.openFolderState = {
       folderId: String(folderId),
       screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
@@ -545,6 +558,125 @@ Item {
 
   function closeFolderPopup() {
     root.openFolderState = null
+  }
+
+  // Filesystem directory helpers & popover lifecycle.
+  function expandPath(path) {
+    return DockModel.expandHomePath(path, dockConfig.home)
+  }
+
+  function contractPath(path) {
+    return DockModel.contractHomePath(path, dockConfig.home)
+  }
+
+  function openPath(path) {
+    var absPath = expandPath(path)
+    if (!absPath || absPath.indexOf("/") !== 0 || /[\u0000-\u001F\u007F]/.test(absPath)) return
+    Util.execArgv(["uwsm-app", "--", "gio", "open", "--", absPath])
+  }
+
+  function iconForFile(fileName, suffix) {
+    var candidates = DockModel.fileIconCandidates(fileName, suffix)
+    for (let i = 0; i < candidates.length; i++) {
+      const resolved = Quickshell.iconPath(candidates[i], true)
+      if (resolved && resolved.length > 0) return resolved
+    }
+    return Quickshell.iconPath("text-x-generic", true)
+  }
+
+  function directoryById(dirId) {
+    var list = dockConfig.apps.directories || []
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === dirId) return list[i]
+    }
+    return null
+  }
+
+  function directoryItemById(dirId) {
+    return root.itemFor(DockModel.dirKey(dirId))
+  }
+
+  function presetDirectories() {
+    return [
+      { label: "Downloads", path: "~/Downloads", badge: "downloads" },
+      { label: "Documents", path: "~/Documents", badge: "documents" },
+      { label: "Pictures", path: "~/Pictures", badge: "pictures" },
+      { label: "Videos", path: "~/Videos", badge: "videos" },
+      { label: "Music", path: "~/Music", badge: "music" },
+      { label: "Projects", path: "~/Projects", badge: "code" },
+      { label: "Home", path: "~", badge: "home" }
+    ]
+  }
+
+  function nextDefaultPresetPath() {
+    var presets = presetDirectories()
+    var list = dockConfig.apps.directories || []
+    var used = {}
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].path) used[contractPath(list[i].path)] = true
+    }
+    for (let j = 0; j < presets.length; j++) {
+      if (!used[presets[j].path]) return presets[j].path
+    }
+    return "~"
+  }
+
+  function addDirectory(path, name, options, insertIndex) {
+    var storedPath = contractPath(path)
+    if (!storedPath) return ""
+    var res = DockModel.addDirectory(
+      dockConfig.apps.pinned || [],
+      dockConfig.apps.directories || [],
+      storedPath,
+      name || "",
+      options,
+      insertIndex
+    )
+    if (!res.dirId) return ""
+    dockConfig.setAppsState(res.pinned, dockConfig.apps.folders || [], res.directories)
+    return res.dirId
+  }
+
+  function updateDirectory(dirId, patch) {
+    if (!dirId || !patch) return
+    var cleanPatch = Object.assign({}, patch)
+    if (cleanPatch.path !== undefined) {
+      cleanPatch.path = contractPath(cleanPatch.path)
+    }
+    var nextDirs = DockModel.updateDirectory(dockConfig.apps.directories || [], dirId, cleanPatch)
+    dockConfig.setAppsState(dockConfig.apps.pinned || [], dockConfig.apps.folders || [], nextDirs)
+  }
+
+  function removeDirectory(dirId) {
+    if (root.openDirState && root.openDirState.dirId === dirId) root.closeDirPopup()
+    var res = DockModel.removeDirectory(
+      dockConfig.apps.pinned || [],
+      dockConfig.apps.directories || [],
+      dirId
+    )
+    dockConfig.setAppsState(res.pinned, dockConfig.apps.folders || [], res.directories)
+  }
+
+  function openDirPopup(dirId, screenName, anchorCoord, dockEdgeOffset, editMode) {
+    if (!dirId) return
+    if (root.openDirState && root.openDirState.dirId === dirId && !editMode) {
+      root.openDirState = null
+      return
+    }
+    root.settingsOpen = false
+    root.searchPopupScreen = ""
+    root.openFolderState = null
+    root.openDirState = {
+      dirId: String(dirId),
+      screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
+      anchorCoord: isFinite(anchorCoord) ? Number(anchorCoord) : -1,
+      dockEdgeOffset: isFinite(dockEdgeOffset) ? Number(dockEdgeOffset) : 64,
+      editMode: !!editMode
+    }
+  }
+
+  function closeDirPopup() {
+    root.openDirState = null
   }
 
   function screenByName(name) {
@@ -562,6 +694,7 @@ Item {
     if (dockConfig.search.action === "popup") {
       root.settingsOpen = false
       root.openFolderState = null
+      root.openDirState = null
       if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
       else root.searchPopupScreen = String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : ""))
       return
@@ -578,6 +711,7 @@ Item {
   function openSettings() {
     root.searchPopupScreen = ""
     root.openFolderState = null
+    root.openDirState = null
     root.settingsOpen = true
   }
 
@@ -688,6 +822,27 @@ Item {
     }
   }
 
+  // Lazy-loaded filesystem directory popover PanelWindow (destroys scene graph when closed).
+  Loader {
+    id: dirPopupLoader
+    active: root.openDirState !== null
+    source: Qt.resolvedUrl("ui/DirectoryPopup.qml")
+    onLoaded: {
+      if (item && root.openDirState) {
+        item.dock = root
+        item.screen = root.screenByName(root.openDirState.screenName)
+        item.popupState = root.openDirState
+      }
+    }
+  }
+
+  onOpenDirStateChanged: {
+    if (dirPopupLoader.item && root.openDirState) {
+      dirPopupLoader.item.screen = root.screenByName(root.openDirState.screenName)
+      dirPopupLoader.item.popupState = root.openDirState
+    }
+  }
+
   Variants {
     model: root.targetScreens
     delegate: Component {
@@ -753,11 +908,25 @@ Item {
       root.openFolderPopup(folderId, mon ? String(mon.name || "") : "", -1, 64, false)
       return "ok"
     }
+    function addDirectory(path: string, name: string): string {
+      return root.addDirectory(path, name)
+    }
+    function removeDirectory(dirId: string): string {
+      root.removeDirectory(dirId)
+      return "ok"
+    }
+    function openDirectory(dirId: string): string {
+      if (!root.directoryById(dirId)) return "not-found"
+      const mon = Hyprland.focusedMonitor
+      root.openDirPopup(dirId, mon ? String(mon.name || "") : "", -1, 64, false)
+      return "ok"
+    }
     function status(): string {
       return JSON.stringify({
         plugin: "jotajulio0.sidebar-dock",
         pinnedCount: root.pinnedItems.length,
         unpinnedCount: root.unpinnedItems.length,
+        directoryCount: (dockConfig.apps.directories || []).length,
         trashCount: trashController.itemCount,
         settingsOpen: root.settingsOpen,
         media: mediaController.statusJson(),
