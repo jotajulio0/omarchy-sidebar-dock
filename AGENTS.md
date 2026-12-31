@@ -24,8 +24,10 @@ ui/
   DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), constant popupRoom, exclusiveZone + windowGap in always mode, centered dividers, right-click window switcher, tooltip
   SearchButton.qml       App search trigger (excluded from magnification)
   AppSlot.qml            App icon slot with magnification, media-aware focused title pill, animated multi-window dots/badge, launch pulse, drag-and-drop
-  FolderSlot.qml         App Folder dock slot (2x2 member icon grid, empty vector fallback, magnification, drag-and-drop, running dot/pill)
+  FolderSlot.qml         App Folder dock slot (2x2 member icon grid, lazy empty vector fallback, focused title pill, magnification, drag-and-drop, running dot/pill)
   FolderPopup.qml        Lazy-loaded Sidebar-style App Folder popover PanelWindow with inline edit mode (rename, add/remove apps, ungroup, delete)
+  ContextMenuPopup.qml   Lazy-loaded right-click context menu PanelWindow (app/folder/directory/trash/media/dock menus)
+  StackedLayersIcon.qml  GPU vector stacked-layers glyph (QtQuick.Shapes CurveRenderer) used by FolderSlot and FolderPopup
   DirectoryVectorIcon.qml GPU vector folder icon (QtQuick.Shapes CurveRenderer + native gradients + SDF Nerd Font emblems, Files-inspired)
   DirectorySlot.qml      Pinned filesystem directory dock slot (left-click opens default file manager, magnification, drag-and-drop, context menu)
   DirectoryPopup.qml     Lazy-loaded edit popover PanelWindow for pinned directories (rename, path/XDG presets, 2-step remove)
@@ -56,10 +58,10 @@ scripts/
    - Bound and sanitize user/metadata strings via `sanitizePlainText` / `formatTrackLine`.
    - Guard dotted config mutations in `ConfigModel.setPath` against prototype keys and unknown schema leaves.
 6. **Memory efficiency & surface stability.**
-   - Keep `SettingsWindow.qml`, `AppSearchPopup.qml`, `FolderPopup.qml`, and `DirectoryPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s.
+   - Keep `SettingsWindow.qml`, `AppSearchPopup.qml`, `FolderPopup.qml`, `DirectoryPopup.qml`, and `ContextMenuPopup.qml` behind lazy `Loader { active: ... }` overlays as their own `PanelWindow`s (eliminating `260px` of permanently reserved `DockWindow` surface height).
    - Read `DesktopEntry.actions` on demand only when opening an app context menu (zero persistent memory).
    - Folders live as `"folder:<id>"` tokens inside `apps.pinned` paired with definitions in `apps.folders`; window claiming routes member windows to the folder without duplicating them in unpinned running apps. Pinned filesystem directories live as `"dir:<id>"` tokens inside `apps.pinned` paired with `{ id, name, path }` definitions in `apps.directories`.
-   - Keep `DirectoryVectorIcon.qml` 100% GPU vector (`QtQuick.Shapes` `CurveRenderer` + native `Rectangle` gradients + SDF Nerd Font glyphs) with no `Canvas` rasterization so icons stay crisp at up to 3x magnification.
+   - Render all custom vector icons (`DirectoryVectorIcon.qml`, `TrashSlot.qml`, `SearchButton.qml`, `StackedLayersIcon.qml`, `FolderSlot.qml`, `FolderPopup.qml`) with GPU vector `QtQuick.Shapes` (`CurveRenderer`) / native `Rectangle`s / SDF Nerd Font glyphs and lazy `Loader`s — zero 2D `Canvas` contexts so icons stay crisp at up to 3x magnification with minimal surface memory.
    - Keep `DockWindow.qml`'s `popupRoom` constant so opening menus never resizes the layer-shell surface mid-click.
    - Reserve `exclusiveZone` (including `appearance.windowGap`) only when `visibility === "always"`.
    - Represent multi-window apps with lightweight QML `Rectangle`s (dots/count badge) + right-click window switcher — avoid live Wayland screencopy thumbnail previews, which consume significant VRAM/RAM and CPU.
