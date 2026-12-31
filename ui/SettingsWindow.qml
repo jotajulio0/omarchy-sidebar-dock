@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../model/DockModel.js" as DockModel
 
 // Lazy-loaded settings window for Sidebar Dock.
 // Grouped card layout with left-aligned labels and right-aligned controls,
@@ -25,6 +26,27 @@ PanelWindow {
   }
   function closeWindow() {
     if (dock) dock.closeSettings()
+  }
+  function formatDelay(seconds) {
+    var s = Math.max(0, Math.round(Number(seconds) || 0))
+    if (s < 60) return s + "s"
+    var m = Math.floor(s / 60)
+    var rem = s % 60
+    return rem > 0 ? (m + "m " + rem + "s") : (m + "m")
+  }
+  function isDirPathPinned(path) {
+    if (!cfg || !cfg.apps || !Array.isArray(cfg.apps.directories)) return false
+    var target = dock ? dock.contractPath(path) : String(path || "")
+    var list = cfg.apps.directories
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].path === target) return true
+    }
+    return false
+  }
+  function addCustomDir(inputField) {
+    if (!dock || !inputField) return
+    var created = dock.addDirectory(inputField.text, "")
+    if (created) inputField.text = ""
   }
 
   readonly property var positionOptions: {
@@ -414,6 +436,175 @@ PanelWindow {
             }
           }
 
+          // DIRECTORIES
+          SettingsGroup {
+            title: win.tr("settings.section.directories")
+
+            PlainText {
+              visible: !win.cfg || !win.cfg.apps.directories || win.cfg.apps.directories.length === 0
+              width: parent.width
+              leftPadding: Style.space(14)
+              rightPadding: Style.space(14)
+              topPadding: Style.space(12)
+              bottomPadding: Style.space(12)
+              text: win.tr("settings.directories.empty")
+              color: Util.alpha(Commons.Color.popups.text, 0.55)
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
+
+            Repeater {
+              model: win.cfg ? win.cfg.apps.directories : []
+              delegate: Item {
+                id: dirRow
+                required property int index
+                required property var modelData
+                width: parent ? parent.width : 0
+                height: Style.space(44)
+
+                Rectangle {
+                  visible: dirRow.index > 0
+                  anchors.top: parent.top
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: parent.width - Style.space(28)
+                  height: 1
+                  color: Util.alpha(Commons.Color.foreground, 0.08)
+                }
+
+                DirectoryVectorIcon {
+                  id: rowDirIcon
+                  anchors.left: parent.left
+                  anchors.leftMargin: Style.space(14)
+                  anchors.verticalCenter: parent.verticalCenter
+                  size: Style.space(22)
+                  badgeKind: DockModel.directoryBadgeKind(
+                    modelData.path,
+                    win.dock && win.dock.dockConfig ? win.dock.dockConfig.home : ""
+                  )
+                }
+
+                Column {
+                  anchors.left: rowDirIcon.right
+                  anchors.leftMargin: Style.space(10)
+                  anchors.right: removeDirBtn.left
+                  anchors.rightMargin: Style.space(10)
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: 1
+
+                  PlainText {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: modelData.name
+                    color: Commons.Color.popups.text
+                    font.pixelSize: Style.font.body
+                  }
+                  PlainText {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: modelData.path
+                    color: Util.alpha(Commons.Color.popups.text, 0.50)
+                    font.pixelSize: Math.max(9, Style.font.caption - 1)
+                  }
+                }
+
+                Button {
+                  id: removeDirBtn
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(14)
+                  anchors.verticalCenter: parent.verticalCenter
+                  horizontalPadding: Style.spacing.sm
+                  verticalPadding: Style.spacing.xxs
+                  text: "✕"
+                  onClicked: if (win.dock) win.dock.removeDirectory(modelData.id)
+                }
+              }
+            }
+
+            RowDivider {}
+
+            // Quick-add XDG preset chips.
+            Column {
+              width: parent.width
+              topPadding: Style.space(10)
+              bottomPadding: Style.space(10)
+              spacing: Style.space(8)
+
+              PlainText {
+                leftPadding: Style.space(14)
+                text: win.tr("settings.directories.presets")
+                color: Util.alpha(Commons.Color.popups.text, 0.65)
+                font.pixelSize: Style.font.caption
+              }
+
+              Flow {
+                x: Style.space(14)
+                width: parent.width - Style.space(28)
+                spacing: Style.space(6)
+
+                Repeater {
+                  model: win.dock ? win.dock.presetDirectories() : []
+                  delegate: Button {
+                    required property var modelData
+                    readonly property bool alreadyAdded: win.isDirPathPinned(modelData.path)
+                    bordered: true
+                    enabled: !alreadyAdded
+                    opacity: alreadyAdded ? 0.48 : 1.0
+                    text: (alreadyAdded ? "✓ " : "+ ") + modelData.label
+                    onClicked: {
+                      if (win.dock && !alreadyAdded) {
+                        win.dock.addDirectory(modelData.path, modelData.label)
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            RowDivider {}
+
+            // Custom directory path input + Add button.
+            Item {
+              width: parent.width
+              height: Style.space(48)
+
+              TextField {
+                id: customDirInput
+                anchors.left: parent.left
+                anchors.leftMargin: Style.space(14)
+                anchors.right: addDirBtn.left
+                anchors.rightMargin: Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: Style.spacing.controlHeight
+                placeholderText: win.tr("settings.directories.customPlaceholder")
+                color: Commons.Color.popups.text
+                placeholderTextColor: Util.alpha(Commons.Color.popups.text, 0.45)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                leftPadding: Style.space(10)
+                rightPadding: Style.space(10)
+                background: Rectangle {
+                  radius: Style.cornerRadius > 0 ? Math.min(8, Style.cornerRadius) : 0
+                  color: Util.alpha(Commons.Color.foreground, 0.06)
+                  border.width: 1
+                  border.color: customDirInput.activeFocus
+                    ? Commons.Color.accent
+                    : Util.alpha(Commons.Color.foreground, 0.18)
+                }
+                onAccepted: win.addCustomDir(customDirInput)
+              }
+
+              Button {
+                id: addDirBtn
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(14)
+                anchors.verticalCenter: parent.verticalCenter
+                bordered: true
+                text: win.tr("settings.directories.add")
+                onClicked: win.addCustomDir(customDirInput)
+              }
+            }
+          }
+
           // NOW PLAYING
           SettingsGroup {
             title: win.tr("settings.section.nowPlaying")
@@ -427,6 +618,24 @@ PanelWindow {
                 { value: "off", label: win.tr("settings.nowPlaying.visibility.off") }
               ]
               onSelected: function(v) { win.setVal("nowPlaying.visibility", v) }
+            }
+            RowDivider {}
+            ToggleRow {
+              label: win.tr("settings.nowPlaying.hideWhenPaused")
+              checked: win.cfg ? win.cfg.nowPlaying.hideWhenPaused : true
+              onToggled: win.setVal("nowPlaying.hideWhenPaused", !(win.cfg && win.cfg.nowPlaying.hideWhenPaused))
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.nowPlaying.pauseHideDelay")
+              displayValue: win.formatDelay(win.cfg ? win.cfg.nowPlaying.pauseHideDelay : 60)
+              minimum: 10
+              maximum: 300
+              step: 10
+              integer: true
+              rowEnabled: win.cfg ? !!win.cfg.nowPlaying.hideWhenPaused : true
+              value: win.cfg ? win.cfg.nowPlaying.pauseHideDelay : 60
+              onValueEdited: function(v) { win.setVal("nowPlaying.pauseHideDelay", Math.round(v)) }
             }
             RowDivider {}
             SliderRow {
@@ -615,10 +824,13 @@ PanelWindow {
     property real step: 0.1
     property bool integer: false
     property real value: 0
+    property bool rowEnabled: true
     signal valueEdited(real value)
 
     width: parent ? parent.width : 0
     height: Style.space(42)
+    enabled: rowEnabled
+    opacity: rowEnabled ? 1.0 : 0.45
 
     PlainText {
       anchors.left: parent.left
@@ -657,7 +869,7 @@ PanelWindow {
 
       PlainText {
         anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(48)
+        width: Style.space(52)
         horizontalAlignment: Text.AlignRight
         text: sRow.displayValue
         color: Commons.Color.accent

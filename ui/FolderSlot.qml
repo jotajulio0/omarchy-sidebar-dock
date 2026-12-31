@@ -214,7 +214,10 @@ Item {
         root._isLifted = true
         root.dockWindow.hideTooltip(root)
         root.dockWindow.closeMenu()
-        if (root.dock) root.dock.closeFolderPopup()
+        if (root.dock) {
+          root.dock.closeFolderPopup()
+          root.dock.closeDirPopup()
+        }
         root.dockWindow.beginAppDrag(root.key, true, root.index)
       }
       root._dragDelta = delta
