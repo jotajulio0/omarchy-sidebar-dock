@@ -12,6 +12,11 @@ Item {
   property var rankedPlayers: []
   property var activePlayer: null
 
+  property bool hideWhenPaused: true
+  property int pauseHideDelay: 60
+  property bool pausedTimedOut: false
+  property real _pausedSinceMs: 0
+
   readonly property var players: Mpris.players ? Mpris.players.values : []
   readonly property bool hasPlayer: activePlayer !== null
   readonly property bool hasMedia: activePlayer !== null && MediaModel.hasMetadata(activePlayer)
@@ -46,6 +51,39 @@ Item {
     return MediaModel.playerLabel(player)
   }
 
+  function updatePauseHideState(resetPauseStart) {
+    if (!root.hasMedia || root.isPlaying) {
+      root._pausedSinceMs = 0
+      root.pausedTimedOut = false
+      pauseHideTimer.stop()
+      return
+    }
+    if (resetPauseStart || root._pausedSinceMs <= 0) {
+      root._pausedSinceMs = Date.now()
+    }
+    if (!root.hideWhenPaused) {
+      root.pausedTimedOut = false
+      pauseHideTimer.stop()
+      return
+    }
+    const rem = MediaModel.remainingPauseHideMs(
+      false,
+      true,
+      root._pausedSinceMs,
+      Date.now(),
+      root.hideWhenPaused,
+      root.pauseHideDelay
+    )
+    if (rem === 0) {
+      root.pausedTimedOut = true
+      pauseHideTimer.stop()
+    } else if (rem > 0) {
+      root.pausedTimedOut = false
+      pauseHideTimer.interval = Math.max(50, rem)
+      pauseHideTimer.restart()
+    }
+  }
+
   function selectPlayer(key) {
     var k = String(key || "")
     if (!k) return false
@@ -53,6 +91,7 @@ Item {
       if (MediaModel.playerKey(players[i]) === k) {
         preferredPlayerKey = k
         refresh()
+        updatePauseHideState(true)
         return true
       }
     }
@@ -70,6 +109,7 @@ Item {
     var next = list[(index + 1) % list.length]
     preferredPlayerKey = MediaModel.playerKey(next)
     refresh()
+    updatePauseHideState(true)
     return true
   }
 
@@ -110,6 +150,7 @@ Item {
       hasPlayer: root.hasPlayer,
       hasMedia: root.hasMedia,
       isPlaying: root.isPlaying,
+      pausedTimedOut: root.pausedTimedOut,
       title: root.title,
       artist: root.artist,
       identity: root.identity,
@@ -125,9 +166,24 @@ Item {
     onTriggered: root.refresh()
   }
 
-  Component.onCompleted: refresh()
+  // One-shot timer to hide the Now Playing card after staying paused.
+  Timer {
+    id: pauseHideTimer
+    repeat: false
+    onTriggered: root.updatePauseHideState(false)
+  }
+
+  Component.onCompleted: {
+    refresh()
+    updatePauseHideState(true)
+  }
+  Component.onDestruction: pauseHideTimer.stop()
   onPlayersChanged: scheduleRefresh()
   onPreferredPlayerKeyChanged: refresh()
+  onIsPlayingChanged: updatePauseHideState(!isPlaying)
+  onHasMediaChanged: updatePauseHideState(hasMedia && !isPlaying)
+  onHideWhenPausedChanged: updatePauseHideState(false)
+  onPauseHideDelayChanged: updatePauseHideState(false)
 
   Instantiator {
     model: root.players

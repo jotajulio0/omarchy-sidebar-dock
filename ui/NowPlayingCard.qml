@@ -24,8 +24,9 @@ Rectangle {
   readonly property var media: dock ? dock.media : null
   readonly property bool hasMedia: !!media && media.hasMedia
   readonly property bool isPlaying: !!media && media.isPlaying
+  readonly property bool pausedTimedOut: !!media && media.pausedTimedOut
   readonly property bool activeVisible: visibilityMode === "always"
-    || (visibilityMode === "auto" && hasMedia)
+    || (visibilityMode === "auto" && hasMedia && !pausedTimedOut)
   readonly property string titleLine: {
     if (!media) return ""
     if (hasMedia) return media.title || media.trackLine
