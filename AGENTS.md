@@ -11,7 +11,7 @@ Guide for AI coding agents working on `jotajulio0.sidebar-dock`.
 ```text
 manifest.json            Plugin manifest (schemaVersion: 1, kind: "service")
 Dock.qml                 Service root: Hyprland/DesktopEntries matching, ListModels, launch/focus, ShellIpc, lazy Settings loader
-DockConfig.qml           FileView watcher for ~/.config/omarchy/sidebar-dock.json + atomic argv saves + blur sync
+DockConfig.qml           FileView watcher for ~/.config/omarchy/sidebar-dock.json + atomic stdin saves + blur sync
 MediaController.qml      Reactive Quickshell.Services.Mpris wrapper (zero polling, Instantiator signal wiring)
 TrashController.qml      Event-driven XDG Trash state using `gio list` + `gio monitor` (debounced, bounded retries)
 
@@ -54,7 +54,8 @@ scripts/
 4. **Motion discipline.** Wrap every animation duration in `Style.duration(ms)` and prefer `Easing.OutCubic` / `Style.easeOut` so `omarchy toggle animations` disables motion cleanly.
 5. **Security & UI safety.**
    - Render all dynamic text with `PlainText` (`textFormat: Text.PlainText`).
-   - Never interpolate untrusted strings into shell commands. Always use `Util.execArgv([...])` or `Process.command = [...]` (passing values as positional argv parameters).
+   - Never interpolate untrusted strings into shell commands. Always use `Util.execArgv([...])` or `Process.command = [...]` (each value as its own positional argument, never spliced into the script text).
+   - Keep private or user-identifying data out of `argv`: every local account can read process arguments through `ps` or `/proc/<pid>/cmdline`. Config JSON (including pinned directory paths and folder labels), secrets, and tokens travel over `stdin` (`stdinEnabled: true` + `write()`), never as a `Process.command` element. `tests/config-save-safety.test.mjs` guards the config save path.
    - Bound and sanitize user/metadata strings via `sanitizePlainText` / `formatTrackLine`.
    - Guard dotted config mutations in `ConfigModel.setPath` against prototype keys and unknown schema leaves.
 6. **Memory efficiency & surface stability.**

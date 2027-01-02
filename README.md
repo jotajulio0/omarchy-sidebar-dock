@@ -60,7 +60,7 @@ No additional packages are required beyond a standard Omarchy desktop installati
 
 ## Configuration
 
-Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` and hot-reload on save:
+Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` (mode `0600`) and hot-reload on save. Saves pipe the new JSON over `stdin` to a short-lived `bash` helper, so pinned directory paths and folder labels never appear in process arguments (`ps`, `/proc/<pid>/cmdline`), which other local accounts can read.
 
 ```json
 {
@@ -158,6 +158,8 @@ omarchy-shell jotajulio0.sidebar-dock status
 ```
 
 ## Development & Testing
+
+`scripts/install-local.sh` is a developer convenience only: the marketplace install (`omarchy plugin add ...`) copies the plugin into `~/.config/omarchy/plugins/jotajulio0.sidebar-dock/` and never runs it. When invoked by hand it touches exactly that one directory — it stages the working tree in a sibling temp directory, refuses symlinks or a directory belonging to another plugin, validates the staged copy with `omarchy plugin validate`, swaps it in with rollback on failure, reloads plugins through `omarchy-shell`, and removes its backup and temp directories. It writes nothing outside `~/.config/omarchy/plugins/`, never runs `sudo`, and never edits packaged Omarchy files under `/usr/share/omarchy/`.
 
 ```bash
 # Run pure JS model unit tests
