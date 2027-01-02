@@ -379,3 +379,27 @@ test("isActiveMediaApp keeps the title suppressed during the pause grace period"
   assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", { ...pausedMedia, hasMedia: false }, true), false)
   assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", pausedMedia, false), false)
 })
+
+test("previewWindows prefers the focused window, drops minimized last, and caps the count", () => {
+  const wins = [
+    { address: "0x1", minimized: true, toplevel: {} },
+    { address: "0x2", focused: true, toplevel: {} },
+    { address: "0x3", toplevel: {} },
+    { address: "0x4", minimized: true, toplevel: {} },
+    { address: "0x5" }
+  ]
+  assert.deepEqual(
+    DockModel.previewWindows(wins, 3).map((w) => w.address),
+    ["0x2", "0x3", "0x1"]
+  )
+  assert.deepEqual(
+    DockModel.previewWindows(wins, 1).map((w) => w.address),
+    ["0x2"]
+  )
+  assert.deepEqual(
+    DockModel.previewWindows(wins, 10).map((w) => w.address),
+    ["0x2", "0x3", "0x1", "0x4"]
+  )
+  assert.deepEqual(DockModel.previewWindows(null, 3), [])
+  assert.equal(DockModel.previewWindows(wins, 0).length, 3)
+})

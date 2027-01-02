@@ -33,6 +33,10 @@ Item {
   property var openDirState: null
   // Lazy-loaded right-click context menu state ({ kind, itemKey, screenName, anchorCoord, dockEdgeOffset } or null).
   property var openContextMenuState: null
+  // Lazy-loaded window preview popover state ({ itemKey, screenName, anchorCoord, dockEdgeOffset } or null).
+  property var openPreviewState: null
+  // True while the pointer rests on the preview card, which keeps it open.
+  property bool previewHovered: false
 
   // Shared translations loaded from i18n/*.json.
   Commons.Translations {
@@ -569,6 +573,7 @@ Item {
     root.searchPopupScreen = ""
     root.openDirState = null
     root.openContextMenuState = null
+    root.closeWindowPreview()
     root.openFolderState = {
       folderId: String(folderId),
       screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
@@ -793,6 +798,7 @@ Item {
     root.searchPopupScreen = ""
     root.openFolderState = null
     root.openContextMenuState = null
+    root.closeWindowPreview()
     root.openDirState = {
       dirId: String(dirId),
       screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
@@ -810,6 +816,7 @@ Item {
     root.searchPopupScreen = ""
     root.openFolderState = null
     root.openDirState = null
+    root.closeWindowPreview()
     root.openContextMenuState = {
       kind: String(kind || ""),
       itemKey: String(itemKey || ""),
@@ -821,6 +828,53 @@ Item {
 
   function closeContextMenu() {
     root.openContextMenuState = null
+  }
+
+  // Hover window previews. Only a still frame per window is captured, and the
+  // popover is destroyed as soon as the pointer leaves it.
+  function openWindowPreview(itemKey, screenName, anchorCoord, dockEdgeOffset) {
+    var key = String(itemKey || "")
+    var item = key ? root.itemFor(key) : null
+    if (!item || !item.windows || item.windows.length === 0) return
+    if (root.openContextMenuState !== null) return
+    if (root.openPreviewState !== null && root.openPreviewState.itemKey === key) return
+    root.openPreviewState = {
+      itemKey: key,
+      screenName: String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")),
+      anchorCoord: isFinite(anchorCoord) ? Number(anchorCoord) : -1,
+      dockEdgeOffset: isFinite(dockEdgeOffset) ? Number(dockEdgeOffset) : 64
+    }
+  }
+
+  function closeWindowPreview() {
+    previewCloseTimer.stop()
+    root.previewHovered = false
+    root.openPreviewState = null
+  }
+
+  function scheduleWindowPreviewClose() {
+    if (root.openPreviewState === null) return
+    previewCloseTimer.restart()
+  }
+
+  function setWindowPreviewHovered(hovered) {
+    root.previewHovered = !!hovered
+    if (root.previewHovered) previewCloseTimer.stop()
+    else scheduleWindowPreviewClose()
+  }
+
+  // Kept outside the lazy popover so it outlives the surface it closes.
+  Timer {
+    id: previewCloseTimer
+    interval: 220
+    repeat: false
+    onTriggered: if (!root.previewHovered) root.closeWindowPreview()
+  }
+
+  function keepWindowPreviewOpen(itemKey) {
+    if (root.openPreviewState === null) return
+    if (root.openPreviewState.itemKey !== String(itemKey || "")) return
+    previewCloseTimer.stop()
   }
 
   // Runs outside lazy popup lifetimes so async directory checks never touch a destroyed window.
@@ -853,7 +907,8 @@ Item {
       root.openFolderState = null
       root.openDirState = null
       root.openContextMenuState = null
-        if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
+      root.closeWindowPreview()
+      if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
       else root.searchPopupScreen = String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : ""))
       return
     }
@@ -871,6 +926,7 @@ Item {
     root.openFolderState = null
     root.openDirState = null
     root.openContextMenuState = null
+    root.closeWindowPreview()
     root.settingsOpen = true
   }
 
@@ -1020,6 +1076,27 @@ Item {
     if (contextMenuLoader.item && root.openContextMenuState) {
       contextMenuLoader.item.screen = root.screenByName(root.openContextMenuState.screenName)
       contextMenuLoader.item.popupState = root.openContextMenuState
+    }
+  }
+
+  // Lazy-loaded window preview popover (destroys its still frame with the surface).
+  Loader {
+    id: previewPopupLoader
+    active: root.openPreviewState !== null
+    source: Qt.resolvedUrl("ui/WindowPreviewPopup.qml")
+    onLoaded: {
+      if (item && root.openPreviewState) {
+        item.dock = root
+        item.screen = root.screenByName(root.openPreviewState.screenName)
+        item.popupState = root.openPreviewState
+      }
+    }
+  }
+
+  onOpenPreviewStateChanged: {
+    if (previewPopupLoader.item && root.openPreviewState) {
+      previewPopupLoader.item.screen = root.screenByName(root.openPreviewState.screenName)
+      previewPopupLoader.item.popupState = root.openPreviewState
     }
   }
 

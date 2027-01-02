@@ -276,6 +276,26 @@ function isActiveMediaApp(item, appName, mediaState, nowPlayingVisible) {
   return false
 }
 
+// Picks the windows shown in the hover preview: the focused window first, then
+// the rest in dock order with minimized windows last, capped by `maxCount`.
+function previewWindows(windows, maxCount) {
+  var src = windows || []
+  var limit = Math.floor(Number(maxCount) || 0)
+  if (limit <= 0) limit = 3
+  var focused = []
+  var rest = []
+  for (var i = 0; i < src.length; i++) {
+    var w = src[i]
+    if (!w || !w.toplevel) continue
+    if (w.focused) focused.push(w)
+    else rest.push(w)
+  }
+  rest.sort(function(a, b) {
+    return (a.minimized ? 1 : 0) - (b.minimized ? 1 : 0)
+  })
+  return focused.concat(rest).slice(0, limit)
+}
+
 function buildSplitItems(pinnedIds, windows, showUnpinned, folders, directories) {
   var includeUnpinned = showUnpinned !== false
   var pinned = []
@@ -925,6 +945,7 @@ if (typeof module !== "undefined") {
     multiWindowDotCount: multiWindowDotCount,
     activeDotIndex: activeDotIndex,
     isActiveMediaApp: isActiveMediaApp,
+    previewWindows: previewWindows,
     hasSeparator: hasSeparator,
     shouldAutohide: shouldAutohide,
     reorderPins: reorderPins,

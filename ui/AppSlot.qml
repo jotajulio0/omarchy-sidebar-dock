@@ -29,6 +29,8 @@ Item {
   property int focusedTitleMaxWidth: 130
   property string multiWindowIndicator: "dots"
   property bool nowPlayingVisible: false
+  property bool previewEnabled: false
+  property int previewDelay: 400
   property bool dragActive: false
 
   readonly property var itemData: dock ? dock.itemFor(key) : null
@@ -42,6 +44,7 @@ Item {
   readonly property string appName: dock ? dock.nameForKey(key) : key
   readonly property string focusedTitle: dock && itemData ? dock.focusedTitleFor(itemData, nowPlayingVisible) : ""
   readonly property bool hovered: mouse.containsMouse && !dragActive
+  readonly property bool previewEligible: previewEnabled && running && windowCount > 0 && !dragActive
 
   // Tracks window-to-window focus switches strictly within this app when it
   // has 2+ open windows, triggering a subtle one-shot pill animation.
@@ -284,6 +287,17 @@ Item {
     NumberAnimation { target: root; property: "_pulse"; to: 1.0; duration: Style.duration(480); easing.type: Easing.InOutSine }
   }
 
+  // macOS-style window preview: opens only once the pointer rests on the slot.
+  Timer {
+    id: previewTimer
+    interval: root.previewDelay
+    repeat: false
+    onTriggered: {
+      if (!root.hovered || !root.previewEligible || !root.dockWindow || !root.dock) return
+      root.dockWindow.openWindowPreview(root.itemData, root)
+    }
+  }
+
   MouseArea {
     id: mouse
     anchors.fill: parent
@@ -291,8 +305,16 @@ Item {
     cursorShape: root._isLifted ? Qt.ClosedHandCursor : Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
 
-    onEntered: if (root.dockWindow && !root.dragActive) root.dockWindow.showTooltip(root, root.tooltipLabel)
-    onExited: if (root.dockWindow) root.dockWindow.hideTooltip(root)
+    onEntered: {
+      if (root.dockWindow && !root.dragActive) root.dockWindow.showTooltip(root, root.tooltipLabel)
+      if (root.dock) root.dock.keepWindowPreviewOpen(root.key)
+      if (root.previewEligible && root.dockWindow) previewTimer.restart()
+    }
+    onExited: {
+      previewTimer.stop()
+      if (root.dockWindow) root.dockWindow.hideTooltip(root)
+      if (root.dock) root.dock.scheduleWindowPreviewClose()
+    }
 
     onPressed: function(event) {
       root._dragged = false
@@ -319,6 +341,7 @@ Item {
         if (root.dock) {
           root.dock.closeFolderPopup()
           root.dock.closeDirPopup()
+          root.dock.closeWindowPreview()
         }
         root.dockWindow.beginAppDrag(root.key, root.isPinnedSection, root.index)
       }
@@ -346,6 +369,7 @@ Item {
         root._dragged = false
         return
       }
+      if (root.dock) root.dock.closeWindowPreview()
       if (root.dockWindow) root.dockWindow.hideTooltip(root)
       if (event.button === Qt.RightButton) {
         if (root.dockWindow && root.itemData) root.dockWindow.openAppMenu(root.itemData, root)

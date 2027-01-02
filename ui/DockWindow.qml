@@ -26,6 +26,7 @@ PanelWindow {
   readonly property var searchCfg: cfg ? cfg.search : ConfigModel.DEFAULTS.search
   readonly property var appsCfg: cfg ? cfg.apps : ConfigModel.DEFAULTS.apps
   readonly property var mediaCfg: cfg ? cfg.nowPlaying : ConfigModel.DEFAULTS.nowPlaying
+  readonly property var previewCfg: cfg ? cfg.previews : ConfigModel.DEFAULTS.previews
   readonly property var trashCfg: cfg ? cfg.trash : ConfigModel.DEFAULTS.trash
 
   readonly property var monitor: Hyprland.monitorFor(screen)
@@ -355,7 +356,13 @@ PanelWindow {
     && dock.openContextMenuState.screenName === myScreenName
   readonly property string menuKind: menuOpen && dock.openContextMenuState
     ? String(dock.openContextMenuState.kind || "") : ""
-  onMenuOpenChanged: if (!menuOpen && window.autohide) hideTimer.restart()
+  onMenuOpenChanged: {
+    if (menuOpen) {
+      if (window.dock) window.dock.closeWindowPreview()
+    } else if (window.autohide) {
+      hideTimer.restart()
+    }
+  }
 
   function slotAxisCoord(slot) {
     if (!slot) return -1
@@ -373,6 +380,12 @@ PanelWindow {
     if (window.dock) {
       window.dock.openContextMenu("app", item ? item.key : "", window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
     }
+  }
+  function openWindowPreview(item, slot) {
+    if (!window.dock || !item || !slot || !window.previewCfg.enabled) return
+    if (!item.windows || item.windows.length === 0) return
+    window.hideTooltip(slot)
+    window.dock.openWindowPreview(item.key, window.myScreenName, window.slotAxisCoord(slot), window.edgeMargin + window.islandThickness)
   }
   function openFolderMenu(folderItem, slot) {
     if (window.dock) {
@@ -634,6 +647,8 @@ PanelWindow {
               focusedTitleMaxWidth: window.appsCfg.focusedTitleMaxWidth
               multiWindowIndicator: window.appsCfg.multiWindowIndicator
               nowPlayingVisible: window.showMediaCard
+              previewEnabled: window.previewCfg.enabled
+              previewDelay: window.previewCfg.delay
               dragActive: window.dragging
               maxMagnifyScale: window.magnifyCfg.enabled ? window.magnifyCfg.scale : 1.0
               targetScale: window.scaleAt(window.restCenterPinned(pinnedDelegate.index))
@@ -710,6 +725,8 @@ PanelWindow {
           focusedTitleMaxWidth: window.appsCfg.focusedTitleMaxWidth
           multiWindowIndicator: window.appsCfg.multiWindowIndicator
           nowPlayingVisible: window.showMediaCard
+          previewEnabled: window.previewCfg.enabled
+          previewDelay: window.previewCfg.delay
           dragActive: window.dragging
           maxMagnifyScale: window.magnifyCfg.enabled ? window.magnifyCfg.scale : 1.0
           targetScale: window.scaleAt(window.restCenterUnpinned(index))
@@ -784,6 +801,14 @@ PanelWindow {
     }
   }
 
-  onWorkspaceIdChanged: window.revealed = false
-  onShownChanged: if (!shown) { window.closeMenu(); window.revealed = false }
+  onWorkspaceIdChanged: {
+    window.revealed = false
+    if (window.dock) window.dock.closeWindowPreview()
+  }
+  onContentShownChanged: if (!window.contentShown && window.dock) window.dock.closeWindowPreview()
+  onShownChanged: if (!shown) {
+    window.closeMenu()
+    window.revealed = false
+    if (window.dock) window.dock.closeWindowPreview()
+  }
 }
