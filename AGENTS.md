@@ -23,7 +23,7 @@ model/
 ui/
   DockWindow.qml         Per-monitor PanelWindow ("omarchy-dock" layer namespace), constant popupRoom, exclusiveZone + windowGap in always mode, centered dividers, right-click window switcher, tooltip
   SearchButton.qml       App search trigger (excluded from magnification)
-  AppSlot.qml            App icon slot with magnification, media-aware focused title pill, animated multi-window dots/badge, launch pulse, drag-and-drop
+  AppSlot.qml            App icon slot with magnification, media-aware focused title pill, animated multi-window dots/badge, hover window preview, launch pulse, drag-and-drop
   FolderSlot.qml         App Folder dock slot (2x2 member icon grid, lazy empty vector fallback, focused title pill, magnification, drag-and-drop, running dot/pill)
   FolderPopup.qml        Lazy-loaded Sidebar-style App Folder popover PanelWindow with inline edit mode (rename, add/remove apps, ungroup, delete)
   ContextMenuPopup.qml   Lazy-loaded right-click context menu PanelWindow (app/folder/directory/trash/media/dock menus)
@@ -34,6 +34,7 @@ ui/
   AppIcon.qml            Async mipmapped icon loader with bounded decodeSize and crossfade on theme change
   DockSeparator.qml      Orientation-aware centered divider bar
   NowPlayingCard.qml     Horizontal/vertical MPRIS media card with album art, marquee title, transport controls
+  WindowPreviewPopup.qml Lazy-loaded macOS-style hover window preview popover (one still screencopy per window + close button)
   TrashSlot.qml          Omarchy-themed vector Trash icon (no magnification), full/empty animated lid, 2-step empty confirmation
   AppSearchPopup.qml     Lazy-loaded centered Raycast-inspired search overlay PanelWindow (Ctrl+P pins)
   SettingsWindow.qml     Lazy-loaded settings panel with Omarchy-styled scrollbar and rounded dropdowns
@@ -65,9 +66,9 @@ scripts/
    - Render all custom vector icons (`DirectoryVectorIcon.qml`, `TrashSlot.qml`, `SearchButton.qml`, `StackedLayersIcon.qml`, `FolderSlot.qml`, `FolderPopup.qml`) with GPU vector `QtQuick.Shapes` (`CurveRenderer`) / native `Rectangle`s / SDF Nerd Font glyphs and lazy `Loader`s — zero 2D `Canvas` contexts so icons stay crisp at up to 3x magnification with minimal surface memory.
    - Keep `DockWindow.qml`'s `popupRoom` constant so opening menus never resizes the layer-shell surface mid-click.
    - Reserve `exclusiveZone` (including `appearance.windowGap`) only when `visibility === "always"`.
-   - Represent multi-window apps with lightweight QML `Rectangle`s (dots/count badge) + right-click window switcher — avoid live Wayland screencopy thumbnail previews, which consume significant VRAM/RAM and CPU.
+   - Represent multi-window apps with lightweight QML `Rectangle`s (dots/count badge) + right-click window switcher. Window previews are allowed only as on-demand stills inside `WindowPreviewPopup.qml`: lazy `Loader`, one non-live `ScreencopyView` per visible window, capped by `previews.maxWindows`, released when the pointer leaves, and `keyboardFocus: None` with a card-only input mask so hover never grabs focus. Never add live or always-on screencopy thumbnails, which consume significant VRAM/RAM and CPU.
    - Exclude `SearchButton.qml` and `TrashSlot.qml` from magnification; scope `magnifyZoneStart..magnifyZoneEnd` strictly to app icons and account for any expanded focused-title pill width in `restCenter*()`.
-   - Never introduce polling `Timer`s for Hyprland, MPRIS, config, or Trash state. Timers are allowed only for short one-shot debounces (`40–150ms`), auto-hide delays, or bounded launch-pulse settling while launches are actively in flight.
+   - Never introduce polling `Timer`s for Hyprland, MPRIS, config, or Trash state. Timers are allowed only for short one-shot debounces (`40–150ms`), auto-hide delays, the configured hover-preview delay (`previews.delay`), the paused-media title grace (`nowPlaying.pauseTitleDelay`), or bounded launch-pulse settling while launches are actively in flight.
    - Always cap `Image.sourceSize` (`iconSize * 2` for icons, `96x96` for album art) and set `asynchronous: true`.
 7. **Layer-shell blur namespace.** `DockWindow.qml` intentionally sets `WlrLayershell.namespace: "omarchy-dock"` so it automatically picks up Omarchy's built-in `no_anim` and `dock-glassy.lua` blur rules. Note that `omarchy-dock sync-glass` inspects `~/.config/omarchy/shell.json`'s `dock.background` and `dock.visibility` fields (not `sidebar-dock.json`).
 8. **Pure JS compatibility.** Files in `model/` must remain ES5 + trailing `if (typeof module !== "undefined") module.exports = { ... }` so they work in both QML JS imports and `node --test`.

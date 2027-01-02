@@ -16,7 +16,8 @@ Built as a **100% native `omarchy-shell` (Quickshell C++/Qt6) plugin**: zero ext
 - **Pinned Directories (Dock Folders)** — pin real filesystem folders (`~/Downloads`, `~/Documents`, `~/Pictures`, `~/Videos`, `~/Music`, `~/Projects`, `~`, or any custom path) with razor-sharp GPU vector folder icons (`QtQuick.Shapes` `CurveRenderer`) inspired by Omarchy's Files icon. Validates that the directory exists before pinning. Left-clicking opens your default file manager directly at that path; right-click to edit the name, path, or preset, or remove it from the dock.
 - **App-specific `.desktop` actions** — right-click menus natively surface each app's freedesktop `[Desktop Action ...]` entries (e.g., Brave's `New Window` / `New Incognito Window`, Zed's `Open a new workspace`) directly from `Quickshell.DesktopEntry.actions` with zero extra background overhead.
 - **macOS-style magnification** — customizable smooth raised-cosine bell magnification wave (`enabled`, `scale`, `radius`) scoped strictly to App icons (excluding Search, Now Playing, and Trash, and pausing cleanly while a context menu is open).
-- **Focused window title pill** — optionally expands the currently focused app or App Folder into a Sidebar-inspired `[Icon + Title]` pill on horizontal docks, fed directly by Wayland `ToplevelManager` with zero extra IPC. Automatically hides when the focused app is actively playing media inside the visible Now Playing card.
+- **Focused window title pill** — optionally expands the currently focused app or App Folder into a Sidebar-inspired `[Icon + Title]` pill on horizontal docks, fed directly by Wayland `ToplevelManager` with zero extra IPC. Automatically hides when the focused app is actively playing media inside the visible Now Playing card, and stays hidden for a short grace period after a pause (`nowPlaying.pauseTitleDelay`, default `1s`) so repeated play/pause presses never flash the window title.
+- **macOS-style window previews** — resting the pointer on a running app slot opens a lazy popover with a still preview of each window (up to `previews.maxWindows`), a close button per window, and click-to-focus. Capture buffers and the surface are released as soon as the pointer leaves; `previews.enabled`, `previews.delay`, and `previews.maxWindows` control the behavior.
 - **Multi-window indicators** — lightweight `dots`, numeric `badge`, `both`, or `off` indicators (zero GPU screencopy overhead) with a subtle animated active-pill transition when switching focus between windows of the same app, plus a right-click open-window switcher listing every window's workspace and title.
 - **Window space reservation** — automatically sets Wayland `exclusiveZone` (including configurable `windowGap`) when `visibility` is `"always"` so tiled windows adjust cleanly around the dock.
 - **Now Playing card** — MPRIS-powered media card with album art (plus app-icon fallback), scrolling track title, `Previous` / `Play-Pause` / `Next` buttons, scroll-wheel track skipping, multi-player switching, click-to-focus player window, and configurable auto-hide when paused (default `60s`).
@@ -106,7 +107,13 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` (mode `0600
     "showAlbumArt": true,
     "scrollText": true,
     "hideWhenPaused": true,
-    "pauseHideDelay": 60
+    "pauseHideDelay": 60,
+    "pauseTitleDelay": 1
+  },
+  "previews": {
+    "enabled": true,
+    "delay": 400,
+    "maxWindows": 3
   },
   "trash": {
     "enabled": true,
@@ -134,6 +141,8 @@ Settings persist atomically to `~/.config/omarchy/sidebar-dock.json` (mode `0600
 | `search` | `icon` | `search`, `omarchy`, `grid` | Search button icon: vector lens, Omarchy logo, or themed Windows 11-style 2×2 grid |
 | `nowPlaying` | `visibility` | `auto`, `always`, `off` | Media card display behavior |
 | `nowPlaying` | `hideWhenPaused` / `pauseHideDelay` | `bool` / `5–600` | Automatically hide the media card in `auto` mode after being paused for `pauseHideDelay` seconds (default `60`) |
+| `nowPlaying` | `pauseTitleDelay` | `0–5` | Seconds the focused title stays hidden after a pause so the media card never flickers back to the window title (default `1`) |
+| `previews` | `enabled` / `delay` / `maxWindows` | `bool` / `0–2000` / `1–4` | macOS-style hover window previews: one still frame per window with a close button; `delay` in ms and the number of windows shown |
 | `trash` | `enabled` / `showSeparator` | `bool` | XDG Trash icon and divider at the end of the dock |
 
 ## CLI / IPC Reference
