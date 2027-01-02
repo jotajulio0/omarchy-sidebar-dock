@@ -16,6 +16,10 @@ Item {
   property int pauseHideDelay: 60
   property bool pausedTimedOut: false
   property real _pausedSinceMs: 0
+  // Milliseconds the dock keeps the media card in place (and the focused window
+  // title hidden) after a pause, so repeated play/pause presses do not flash it.
+  property int titleGraceMs: 1000
+  property bool pausedRecently: false
 
   readonly property var players: Mpris.players ? Mpris.players.values : []
   readonly property bool hasPlayer: activePlayer !== null
@@ -82,6 +86,24 @@ Item {
       pauseHideTimer.interval = Math.max(50, rem)
       pauseHideTimer.restart()
     }
+  }
+
+  // Keeps the media state "active" for a short grace period after a pause so
+  // the focused window title pill does not flash back in on every pause. The
+  // window is armed once per pause and never re-armed by state refreshes.
+  function startTitleGrace() {
+    if (root.titleGraceMs <= 0) {
+      stopTitleGrace()
+      return
+    }
+    root.pausedRecently = true
+    titleGraceTimer.interval = Math.max(50, Math.min(20000, root.titleGraceMs))
+    titleGraceTimer.restart()
+  }
+
+  function stopTitleGrace() {
+    titleGraceTimer.stop()
+    root.pausedRecently = false
   }
 
   function selectPlayer(key) {
@@ -151,6 +173,7 @@ Item {
       hasMedia: root.hasMedia,
       isPlaying: root.isPlaying,
       pausedTimedOut: root.pausedTimedOut,
+      pausedRecently: root.pausedRecently,
       title: root.title,
       artist: root.artist,
       identity: root.identity,
@@ -173,17 +196,35 @@ Item {
     onTriggered: root.updatePauseHideState(false)
   }
 
+  // One-shot timer that ends the paused-media grace period.
+  Timer {
+    id: titleGraceTimer
+    repeat: false
+    onTriggered: root.pausedRecently = false
+  }
+
   Component.onCompleted: {
     refresh()
     updatePauseHideState(true)
   }
-  Component.onDestruction: pauseHideTimer.stop()
+  Component.onDestruction: {
+    pauseHideTimer.stop()
+    titleGraceTimer.stop()
+  }
   onPlayersChanged: scheduleRefresh()
   onPreferredPlayerKeyChanged: refresh()
-  onIsPlayingChanged: updatePauseHideState(!isPlaying)
-  onHasMediaChanged: updatePauseHideState(hasMedia && !isPlaying)
+  onIsPlayingChanged: {
+    updatePauseHideState(!isPlaying)
+    if (isPlaying || !hasMedia) stopTitleGrace()
+    else startTitleGrace()
+  }
+  onHasMediaChanged: {
+    updatePauseHideState(hasMedia && !isPlaying)
+    if (!hasMedia || isPlaying) stopTitleGrace()
+  }
   onHideWhenPausedChanged: updatePauseHideState(false)
   onPauseHideDelayChanged: updatePauseHideState(false)
+  onTitleGraceMsChanged: if (pausedRecently) startTitleGrace()
 
   Instantiator {
     model: root.players

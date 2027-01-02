@@ -363,3 +363,19 @@ test("directory CRUD helpers and path/badge utilities work cleanly", () => {
   assert.equal(DockModel.directoryBadgeKind("~/Projects"), "code")
   assert.equal(DockModel.directoryBadgeKind("/opt/custom"), "folder")
 })
+
+test("isActiveMediaApp keeps the title suppressed during the pause grace period", () => {
+  const spotifast = { key: "spotifast", focusedTitle: "Spotifast" }
+  const pausedMedia = {
+    isPlaying: false,
+    hold: true,
+    hasMedia: true,
+    desktopEntry: "spotifast",
+    identity: "Spotifast",
+    title: "Lonely Day"
+  }
+  assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", pausedMedia, true), true)
+  assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", { ...pausedMedia, hold: false }, true), false)
+  assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", { ...pausedMedia, hasMedia: false }, true), false)
+  assert.equal(DockModel.isActiveMediaApp(spotifast, "Spotifast", pausedMedia, false), false)
+})

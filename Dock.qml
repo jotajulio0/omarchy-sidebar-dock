@@ -51,6 +51,7 @@ Item {
     id: mediaController
     hideWhenPaused: dockConfig.nowPlaying.hideWhenPaused
     pauseHideDelay: dockConfig.nowPlaying.pauseHideDelay
+    titleGraceMs: Math.round(dockConfig.nowPlaying.pauseTitleDelay * 1000)
   }
   TrashController { id: trashController }
 
@@ -229,6 +230,7 @@ Item {
     var mediaState = {
       isPlaying: mediaController.isPlaying,
       hasMedia: mediaController.hasMedia,
+      hold: mediaController.pausedRecently,
       desktopEntry: mediaController.desktopEntry,
       identity: mediaController.identity,
       title: mediaController.title
@@ -851,7 +853,7 @@ Item {
       root.openFolderState = null
       root.openDirState = null
       root.openContextMenuState = null
-      if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
+        if (root.searchPopupScreen === screenName && screenName !== "") root.searchPopupScreen = ""
       else root.searchPopupScreen = String(screenName || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : ""))
       return
     }

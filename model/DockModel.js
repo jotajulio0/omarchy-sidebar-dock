@@ -242,8 +242,13 @@ function sortWindowsStably(windows) {
 
 // Suppresses the focused window title pill when the same app is actively playing
 // media inside the visible Now Playing card (avoids duplicating track info).
+// `hold` keeps the pill hidden for a short grace period after a pause so
+// repeated play/pause presses do not make the title flash in and out.
 function isActiveMediaApp(item, appName, mediaState, nowPlayingVisible) {
-  if (!nowPlayingVisible || !item || !mediaState || !mediaState.isPlaying || !mediaState.hasMedia) {
+  if (!nowPlayingVisible || !item || !mediaState || !mediaState.hasMedia) {
+    return false
+  }
+  if (!mediaState.isPlaying && !mediaState.hold) {
     return false
   }
   var keyLow = normalizeId(item.key).toLowerCase()
