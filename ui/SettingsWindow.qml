@@ -36,6 +36,10 @@ PanelWindow {
     var rem = s % 60
     return rem > 0 ? (m + "m " + rem + "s") : (m + "m")
   }
+  function formatSeconds(value) {
+    var s = Math.max(0, Math.round((Number(value) || 0) * 10) / 10)
+    return s + "s"
+  }
   function isDirPathPinned(path) {
     if (!cfg || !cfg.apps || !Array.isArray(cfg.apps.directories)) return false
     var target = dock ? dock.contractPath(path) : String(path || "")
@@ -688,6 +692,17 @@ PanelWindow {
             }
             RowDivider {}
             SliderRow {
+              label: win.tr("settings.nowPlaying.pauseTitleDelay")
+              displayValue: win.formatSeconds(win.cfg ? win.cfg.nowPlaying.pauseTitleDelay : 1)
+              minimum: 0
+              maximum: 5
+              step: 0.1
+              integer: false
+              value: win.cfg ? win.cfg.nowPlaying.pauseTitleDelay : 1
+              onValueEdited: function(v) { win.setVal("nowPlaying.pauseTitleDelay", Math.round(v * 10) / 10) }
+            }
+            RowDivider {}
+            SliderRow {
               label: win.tr("settings.nowPlaying.maxWidth")
               displayValue: (win.cfg ? win.cfg.nowPlaying.maxWidth : 190) + "px"
               minimum: 160
@@ -708,6 +723,41 @@ PanelWindow {
               label: win.tr("settings.nowPlaying.scrollText")
               checked: win.cfg ? win.cfg.nowPlaying.scrollText : true
               onToggled: win.setVal("nowPlaying.scrollText", !(win.cfg && win.cfg.nowPlaying.scrollText))
+            }
+          }
+
+          // WINDOW PREVIEWS
+          SettingsGroup {
+            title: win.tr("settings.section.previews")
+
+            ToggleRow {
+              label: win.tr("settings.previews.enabled")
+              checked: win.cfg ? win.cfg.previews.enabled : true
+              onToggled: win.setVal("previews.enabled", !(win.cfg && win.cfg.previews.enabled))
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.previews.delay")
+              displayValue: (win.cfg ? win.cfg.previews.delay : 400) + "ms"
+              minimum: 0
+              maximum: 1500
+              step: 50
+              integer: true
+              rowEnabled: win.cfg ? !!win.cfg.previews.enabled : true
+              value: win.cfg ? win.cfg.previews.delay : 400
+              onValueEdited: function(v) { win.setVal("previews.delay", Math.round(v)) }
+            }
+            RowDivider {}
+            SliderRow {
+              label: win.tr("settings.previews.maxWindows")
+              displayValue: String(win.cfg ? win.cfg.previews.maxWindows : 3)
+              minimum: 1
+              maximum: 4
+              step: 1
+              integer: true
+              rowEnabled: win.cfg ? !!win.cfg.previews.enabled : true
+              value: win.cfg ? win.cfg.previews.maxWindows : 3
+              onValueEdited: function(v) { win.setVal("previews.maxWindows", Math.round(v)) }
             }
           }
 

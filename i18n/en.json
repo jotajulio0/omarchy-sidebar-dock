@@ -159,9 +159,15 @@
   "settings.nowPlaying.visibility.off": "Hidden",
   "settings.nowPlaying.hideWhenPaused": "Auto-hide when paused",
   "settings.nowPlaying.pauseHideDelay": "Hide delay when paused",
+  "settings.nowPlaying.pauseTitleDelay": "Title delay after pause",
   "settings.nowPlaying.maxWidth": "Maximum width",
   "settings.nowPlaying.showAlbumArt": "Show album art",
   "settings.nowPlaying.scrollText": "Auto-scroll long titles",
+
+  "settings.section.previews": "WINDOW PREVIEWS",
+  "settings.previews.enabled": "Show window previews on hover",
+  "settings.previews.delay": "Hover delay",
+  "settings.previews.maxWindows": "Maximum windows",
 
   "settings.section.trash": "TRASH",
   "settings.trash.enabled": "Show Trash icon",

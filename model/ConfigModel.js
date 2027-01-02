@@ -62,7 +62,13 @@ var DEFAULTS = {
     showAlbumArt: true,
     scrollText: true,
     hideWhenPaused: true,
-    pauseHideDelay: 60
+    pauseHideDelay: 60,
+    pauseTitleDelay: 1
+  },
+  previews: {
+    enabled: true,
+    delay: 400,
+    maxWindows: 3
   },
   trash: {
     enabled: true,
@@ -282,6 +288,7 @@ function normalizeConfig(raw, fallbackPins) {
   var search = (src.search && typeof src.search === "object") ? src.search : {}
   var apps = (src.apps && typeof src.apps === "object") ? src.apps : {}
   var nowPlaying = (src.nowPlaying && typeof src.nowPlaying === "object") ? src.nowPlaying : {}
+  var previews = (src.previews && typeof src.previews === "object") ? src.previews : {}
   var trash = (src.trash && typeof src.trash === "object") ? src.trash : {}
   var normalizedFolders = normalizeFolders(apps.folders)
   var validFolderIds = {}
@@ -337,7 +344,13 @@ function normalizeConfig(raw, fallbackPins) {
       showAlbumArt: asBool(nowPlaying.showAlbumArt, DEFAULTS.nowPlaying.showAlbumArt),
       scrollText: asBool(nowPlaying.scrollText, DEFAULTS.nowPlaying.scrollText),
       hideWhenPaused: asBool(nowPlaying.hideWhenPaused, DEFAULTS.nowPlaying.hideWhenPaused),
-      pauseHideDelay: Math.round(clamp(nowPlaying.pauseHideDelay, 5, 600, DEFAULTS.nowPlaying.pauseHideDelay))
+      pauseHideDelay: Math.round(clamp(nowPlaying.pauseHideDelay, 5, 600, DEFAULTS.nowPlaying.pauseHideDelay)),
+      pauseTitleDelay: Math.round(clamp(nowPlaying.pauseTitleDelay, 0, 5, DEFAULTS.nowPlaying.pauseTitleDelay) * 10) / 10
+    },
+    previews: {
+      enabled: asBool(previews.enabled, DEFAULTS.previews.enabled),
+      delay: Math.round(clamp(previews.delay, 0, 2000, DEFAULTS.previews.delay)),
+      maxWindows: Math.round(clamp(previews.maxWindows, 1, 4, DEFAULTS.previews.maxWindows))
     },
     trash: {
       enabled: asBool(trash.enabled, DEFAULTS.trash.enabled),

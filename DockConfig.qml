@@ -39,6 +39,7 @@ QtObject {
   readonly property var search: data.search
   readonly property var apps: data.apps
   readonly property var nowPlaying: data.nowPlaying
+  readonly property var previews: data.previews
   readonly property var trash: data.trash
   readonly property bool blurRequested: appearance.background === "glassy" || appearance.background === "auto"
 

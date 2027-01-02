@@ -231,3 +231,49 @@ test("normalizeConfig validates directories, normalizes paths, and prunes orphan
     ["brave-origin", "dir:d-1"]
   )
 })
+
+test("nowPlaying.pauseTitleDelay and previews defaults and clamping", () => {
+  const defaults = ConfigModel.defaultConfig()
+  assert.equal(defaults.nowPlaying.pauseTitleDelay, 1)
+  assert.deepEqual(defaults.previews, { enabled: true, delay: 400, maxWindows: 3 })
+
+  const invalid = ConfigModel.normalizeConfig({
+    nowPlaying: { pauseTitleDelay: "soon" },
+    previews: { enabled: "yes", delay: "later", maxWindows: "many" }
+  })
+  assert.equal(invalid.nowPlaying.pauseTitleDelay, 1)
+  assert.equal(invalid.previews.enabled, true)
+  assert.equal(invalid.previews.delay, 400)
+  assert.equal(invalid.previews.maxWindows, 3)
+
+  const clamped = ConfigModel.normalizeConfig({
+    nowPlaying: { pauseTitleDelay: 9 },
+    previews: { enabled: false, delay: 99999, maxWindows: 9 }
+  })
+  assert.equal(clamped.nowPlaying.pauseTitleDelay, 5)
+  assert.equal(clamped.previews.enabled, false)
+  assert.equal(clamped.previews.delay, 2000)
+  assert.equal(clamped.previews.maxWindows, 4)
+
+  const low = ConfigModel.normalizeConfig({
+    nowPlaying: { pauseTitleDelay: -2 },
+    previews: { delay: -40, maxWindows: 0 }
+  })
+  assert.equal(low.nowPlaying.pauseTitleDelay, 0)
+  assert.equal(low.previews.delay, 0)
+  assert.equal(low.previews.maxWindows, 1)
+
+  const rounded = ConfigModel.normalizeConfig({ nowPlaying: { pauseTitleDelay: 1.26 } })
+  assert.equal(rounded.nowPlaying.pauseTitleDelay, 1.3)
+
+  const toggled = ConfigModel.setPath(defaults, "previews.enabled", false)
+  assert.equal(toggled.previews.enabled, false)
+  const delayed = ConfigModel.setPath(toggled, "nowPlaying.pauseTitleDelay", 0.5)
+  assert.equal(delayed.nowPlaying.pauseTitleDelay, 0.5)
+})
+
+test("setPath rejects unknown previews leaves", () => {
+  const defaults = ConfigModel.defaultConfig()
+  assert.deepEqual(ConfigModel.setPath(defaults, "previews.delayMs", 10), defaults)
+  assert.deepEqual(ConfigModel.setPath(defaults, "previews.__proto__.polluted", 1), defaults)
+})
