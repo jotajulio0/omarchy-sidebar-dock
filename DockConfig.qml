@@ -6,7 +6,9 @@ import "model/ConfigModel.js" as ConfigModel
 
 // Reactive configuration store backed by ~/.config/omarchy/sidebar-dock.json.
 // Reads config files through bounded subprocess caps with deadlines (never
-// buffering arbitrary files in memory) and saves updates atomically via argv.
+// buffering arbitrary files in memory) and saves updates atomically over stdin,
+// so pinned paths, labels, and the rest of the JSON never appear in argv
+// (which every local account can read through ps or /proc).
 QtObject {
   id: root
 
@@ -152,15 +154,17 @@ QtObject {
 
   function flushSave() {
     if (_saveProc.running || !_pendingJson) return
-    var payload = _pendingJson
+    _saveProc.payload = _pendingJson
     _pendingJson = ""
+    // The JSON travels over stdin, never argv: argv is world-readable and would
+    // expose pinned directory paths and labels to other local accounts.
     _saveProc.command = [
       "bash", "-c",
-      'dir=$(dirname "$1") && mkdir -p "$dir" && tmp=$(mktemp "$1.XXXXXX") && printf "%s\n" "$2" > "$tmp" && mv -f "$tmp" "$1"',
+      'dir=$(dirname -- "$1") && mkdir -p -- "$dir" && tmp=$(mktemp -- "$1.XXXXXX") && trap \'rm -f -- "$tmp"\' EXIT && { cat; printf "\\n"; } > "$tmp" && mv -f -- "$tmp" "$1"',
       "save",
-      root.configPath,
-      payload
+      root.configPath
     ]
+    _saveProc.stdinEnabled = true
     _saveProc.running = true
   }
 
@@ -298,6 +302,14 @@ QtObject {
 
   property Process saveProc: Process {
     id: _saveProc
+    property string payload: ""
+    onStarted: {
+      if (stdinEnabled) {
+        write(payload)
+        payload = ""
+        stdinEnabled = false
+      }
+    }
     onExited: function(exitCode) {
       if (exitCode !== 0) {
         console.warn("sidebar-dock: failed to save config (exit " + exitCode + ")")
